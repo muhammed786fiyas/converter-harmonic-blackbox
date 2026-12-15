@@ -117,8 +117,8 @@ stages:
       size: 147161004
     - path: 2-cross_validate.py
       hash: md5
-      md5: c378aae42f096270442293b0f02ef0e9
-      size: 6522
+      md5: 64f450546b6667306c10ee955f5c7cdb
+      size: 6549
     - path: tracking.py
       hash: md5
       md5: 400d2c32ad7d1652f308dba9b7438313
@@ -170,12 +170,13 @@ stages:
         split:
           test_size: 0.2
           seed: 42
+        train.mlp_max_fun: 50000
         train.mlp_max_iter: 20000
         train.mlp_solver: lbfgs
     outs:
     - path: ../results/tables/cv_results.csv
       hash: md5
-      md5: 4f467c1dc4c8e02579f4df00163a2a9d
+      md5: f4928ed95be7e0f0dbe7dc486b20c9dd
       size: 3524
   train:
     cmd: python 3-train_models.py
@@ -186,8 +187,8 @@ stages:
       size: 147161004
     - path: 3-train_models.py
       hash: md5
-      md5: 5cabb29c61789f08c918e971ab2dd97e
-      size: 3641
+      md5: fcee4df5038780c0eca4ec0ec3150b67
+      size: 3724
     - path: utils.py
       hash: md5
       md5: 5c5d8070f0ccd8dc651ce58333c0e471
@@ -200,6 +201,7 @@ stages:
         train:
           mlp_solver: lbfgs
           mlp_max_iter: 20000
+          mlp_max_fun: 50000
           paper_layers:
           - 32
           tuned_layers:
@@ -215,7 +217,7 @@ stages:
     outs:
     - path: ../results/models
       hash: md5
-      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      md5: 547fec3a42503ce928bc9a74415c5f19.dir
       size: 316187499
       nfiles: 6
   evaluate:
@@ -227,7 +229,7 @@ stages:
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      md5: 547fec3a42503ce928bc9a74415c5f19.dir
       size: 316187499
       nfiles: 6
     - path: 4-evaluate.py
@@ -245,16 +247,16 @@ stages:
     outs:
     - path: ../results/metrics.json
       hash: md5
-      md5: 34fd8333fea4c38b7a4c50751515708d
-      size: 778
+      md5: cac104dffb9c67151f74e3b3fdfcf3b9
+      size: 776
     - path: ../results/tables/metrics_per_harmonic.csv
       hash: md5
-      md5: b502180f63ffd04e3901cdc5b31386a2
-      size: 1316
+      md5: 06805d131cb2ef8a52f8bdea03cf7daf
+      size: 1321
     - path: ../results/tables/metrics_summary.csv
       hash: md5
-      md5: 8ab3fd6aad566bb1a41754e8692dfcd8
-      size: 397
+      md5: 457e4623921f9b104b71e76a08e8eb95
+      size: 394
   plots:
     cmd: python 5-make_plots.py
     deps:
@@ -264,7 +266,7 @@ stages:
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      md5: 547fec3a42503ce928bc9a74415c5f19.dir
       size: 316187499
       nfiles: 6
     - path: 5-make_plots.py
@@ -283,8 +285,8 @@ stages:
     outs:
     - path: ../results/figures
       hash: md5
-      md5: 0d2a4783ac6029f6aa6f86855223f76a.dir
-      size: 695371
+      md5: 35bba368eb6ce26f422b2e09fdb2c8af.dir
+      size: 695885
       nfiles: 5
   current_table:
     cmd: python 6-make_current_table.py
@@ -295,7 +297,7 @@ stages:
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      md5: 547fec3a42503ce928bc9a74415c5f19.dir
       size: 316187499
       nfiles: 6
     - path: 6-make_current_table.py

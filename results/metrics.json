@@ -7,10 +7,10 @@
     "phase_mae_h_gt1_deg": 30.112
   },
   "MLP": {
-    "rrmse_mean_pct": 7.214,
-    "rrmse_median_pct": 3.258,
-    "mape_h_gt1_pct": 13.494,
-    "phase_mae_h_gt1_deg": 8.997
+    "rrmse_mean_pct": 7.188,
+    "rrmse_median_pct": 3.279,
+    "mape_h_gt1_pct": 13.5,
+    "phase_mae_h_gt1_deg": 8.975
   },
   "MLP_2x64": {
     "rrmse_mean_pct": 2.484,

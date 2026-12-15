@@ -30,7 +30,7 @@ def make_candidates(p):
     for sizes in p['cv']['mlp_sizes']:
         name = 'MLP_' + 'x'.join(str(s) for s in sizes)
         mlp = MLPRegressor(hidden_layer_sizes=tuple(sizes), activation='tanh', solver=tr['mlp_solver'],
-                           max_iter=tr['mlp_max_iter'], random_state=seed)
+                           max_iter=tr['mlp_max_iter'], max_fun=tr['mlp_max_fun'], random_state=seed)
         models[name] = ('MLP', mlp, {})
     for s in ParameterGrid(p['cv']['dt_grid']):
         name = f"DT_d{s['max_depth']}_l{s['min_samples_leaf']}"

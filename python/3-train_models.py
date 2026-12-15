@@ -25,10 +25,11 @@ def make_models(p):
     return {
         'LR': LinearRegression(),
         'MLP': MLPRegressor(hidden_layer_sizes=tuple(tr['paper_layers']), activation='tanh',
-                            solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'], random_state=seed),
+                            solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'], max_fun=tr['mlp_max_fun'],
+                            random_state=seed),
         tuned_name(tr['tuned_layers']): MLPRegressor(hidden_layer_sizes=tuple(tr['tuned_layers']), activation='tanh',
                                                      solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'],
-                                                     random_state=seed),
+                                                     max_fun=tr['mlp_max_fun'], random_state=seed),
         'DT': DecisionTreeRegressor(max_depth=tr['dt']['max_depth'], min_samples_leaf=tr['dt']['min_samples_leaf'],
                                     random_state=seed),
         'RF': RandomForestRegressor(n_estimators=tr['rf']['n_estimators'], max_depth=tr['rf']['max_depth'],

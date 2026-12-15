@@ -40,6 +40,7 @@ cv:
 train:
   mlp_solver: lbfgs
   mlp_max_iter: 20000
+  mlp_max_fun: 50000                # lbfgs loss/gradient evaluations; sklearn default 15000 stopped MLP 1x32 early
   paper_layers: [32]
   tuned_layers: [64, 64]            # best mean RRMSE in cross-validation
   dt:                               # best mean RRMSE in cross-validation (was defaults: null, 1)

@@ -56,6 +56,7 @@ stages:
           - cv
           - train.mlp_solver
           - train.mlp_max_iter
+          - train.mlp_max_fun
     outs:
       - ../results/tables/cv_results.csv:
           cache: false
