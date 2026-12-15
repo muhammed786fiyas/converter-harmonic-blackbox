@@ -1,0 +1,81 @@
+"""Train LR, MLP 1x32 (paper), MLP 2x64 (chosen by 2-cross_validate.py), DT and RF on Vh -> Ih."""
+import argparse
+import os
+import pickle
+import time
+
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPRegressor
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.ensemble import RandomForestRegressor
+
+from utils import build_xy
+
+DATA_FILE = '../data/processed/dataset.npz'
+OUT_DIR = '../results/models'
+TEST_SIZE = 0.2
+SEED = 42
+MLP_SOLVER = 'lbfgs'   # clearly better than adam on this small dataset (RRMSE 10 % vs 18 % on 400 runs)
+MLP_MAX_ITER = 20000
+TUNED_MLP_LAYERS = (64, 64)   # best mean RRMSE in 5-fold CV, see 2-cross_validate.py
+RF_TREES = 200
+
+
+def make_models():
+    return {
+        'LR': LinearRegression(),
+        'MLP': MLPRegressor(hidden_layer_sizes=(32,), activation='tanh', solver=MLP_SOLVER,
+                            max_iter=MLP_MAX_ITER, random_state=SEED),
+        'MLP_2x64': MLPRegressor(hidden_layer_sizes=TUNED_MLP_LAYERS, activation='tanh',
+                                 solver=MLP_SOLVER, max_iter=MLP_MAX_ITER, random_state=SEED),
+        'DT': DecisionTreeRegressor(random_state=SEED),
+        'RF': RandomForestRegressor(n_estimators=RF_TREES, random_state=SEED, n_jobs=-1),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data', default=DATA_FILE)
+    parser.add_argument('--out_dir', default=OUT_DIR)
+    args = parser.parse_args()
+
+    d = np.load(args.data)
+    X, Y = build_xy(d)
+    idx = np.arange(len(X))
+    train_idx, test_idx = train_test_split(idx, test_size=TEST_SIZE, random_state=SEED)
+    print(f'{len(X)} scenarios: {len(train_idx)} train, {len(test_idx)} test, '
+          f'{X.shape[1]} inputs, {Y.shape[1]} outputs')
+
+    # Scale outputs too: I1 is ~100x larger than I25 and would otherwise dominate the loss
+    sx = StandardScaler().fit(X[train_idx])
+    sy = StandardScaler().fit(Y[train_idx])
+    Xtr = sx.transform(X[train_idx])
+    Ytr = sy.transform(Y[train_idx])
+    Xte = sx.transform(X[test_idx])
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    preds = {}
+    print('=== Training ===')
+    for name, model in make_models().items():
+        t0 = time.time()
+        model.fit(Xtr, Ytr)
+        fit_s = time.time() - t0
+        pred = sy.inverse_transform(model.predict(Xte))
+        preds[name] = pred
+        r2 = model.score(Xte, sy.transform(Y[test_idx]))
+        print(f'{name}: fit {fit_s:.1f} s, test R2 (scaled outputs) {r2:.4f}')
+        with open(os.path.join(args.out_dir, f'{name}.pkl'), 'wb') as f:
+            pickle.dump({'model': model, 'scaler_x': sx, 'scaler_y': sy}, f)
+
+    out_file = os.path.join(args.out_dir, 'predictions.npz')
+    np.savez(out_file, train_idx=train_idx, test_idx=test_idx, Y_test=Y[test_idx],
+             names=np.array(list(preds.keys())),
+             **{f'pred_{k}': v for k, v in preds.items()})
+    print(f'Saved models and {out_file}')
+
+
+if __name__ == '__main__':
+    main()

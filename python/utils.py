@@ -1,0 +1,52 @@
+"""Shared helpers: harmonic phasors from a time window, and back to time."""
+import numpy as np
+
+F0 = 50.0
+H = np.array([1, 5, 7, 11, 13, 17, 19, 23, 25])
+
+
+def window_phasors(x, n_periods):
+    # x: (..., n_samples) covering exactly n_periods of F0.
+    # Returns peak phasors X (..., len(H)) such that x(t) ~ sum Re(X e^{j h w0 t}).
+    n = x.shape[-1]
+    spec = np.fft.rfft(x, axis=-1) * 2 / n
+    return spec[..., n_periods * H]
+
+
+def phasors_to_time(X, t):
+    # Inverse DFT restricted to the orders in H. X: (..., len(H)), t: (n_t,) in s.
+    w = 2 * np.pi * F0 * H
+    return np.real(X @ np.exp(1j * np.outer(w, t)))
+
+
+def rotate_phasors(X, angle):
+    # Rotate harmonic h by h * angle (rad). Used for the V1 phase reference and for
+    # the -120/-240 deg phase symmetry. angle must have the shape of X without its
+    # last axis (or be a scalar), e.g. X (n, 9) with angle (n,).
+    return X * np.exp(1j * np.multiply.outer(angle, H))
+
+
+def to_complex(Y):
+    # [Re(I_h)..., Im(I_h)...] -> complex phasors, one column per harmonic order
+    n_h = len(H)
+    return Y[..., :n_h] + 1j * Y[..., n_h:]
+
+
+def rrmse(pred, true):
+    # Percent RMS error relative to the RMS of the true waveform, one value per row
+    num = np.sqrt(np.mean((pred - true) ** 2, axis=-1))
+    den = np.sqrt(np.mean(true ** 2, axis=-1))
+    return 100 * num / den
+
+
+def build_xy(d):
+    # Inputs: Re/Im of phase-R PoC voltage phasors, load conductance 1/RL, upstream L (uH).
+    # 1/RL is used instead of RL because load power and current scale with it.
+    # Targets: Re/Im of phase-R current phasors.
+    V = d['V'][:, 0, :]
+    I = d['I'][:, 0, :]
+    G = 1 / d['R_L']
+    L_uH = d['L_up'] * 1e6
+    X = np.hstack([V.real, V.imag, G[:, None], L_uH[:, None]])
+    Y = np.hstack([I.real, I.imag])
+    return X, Y

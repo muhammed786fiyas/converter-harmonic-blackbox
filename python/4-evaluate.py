@@ -1,0 +1,82 @@
+"""Paper metrics on the test set: MAPE (magnitude), MAE (phase), time-domain RRMSE."""
+import argparse
+import os
+
+import numpy as np
+
+from utils import F0, H, phasors_to_time, rotate_phasors, rrmse, to_complex
+
+DATA_FILE = '../data/processed/dataset.npz'
+PRED_FILE = '../results/models/predictions.npz'
+OUT_DIR = '../results/tables'
+N_PER_PERIOD = 400
+
+
+def write_csv(path, header, rows):
+    with open(path, 'w') as f:
+        f.write(','.join(header) + '\n')
+        for row in rows:
+            f.write(','.join(str(x) for x in row) + '\n')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data', default=DATA_FILE)
+    parser.add_argument('--pred', default=PRED_FILE)
+    parser.add_argument('--out_dir', default=OUT_DIR)
+    args = parser.parse_args()
+
+    d = np.load(args.data)
+    p = np.load(args.pred)
+    test_idx = p['test_idx']
+    names = [str(n) for n in p['names']]
+    I_true = to_complex(p['Y_test'])
+    I1_mag = np.abs(I_true[:, :1])
+
+    # One period is enough for the reconstructed waveforms, they are periodic
+    t_period = np.arange(N_PER_PERIOD) / (N_PER_PERIOD * F0)
+    true_wave = phasors_to_time(I_true, t_period)
+
+    # Measured waveform of the full window, in simulation time (undo the V1 reference)
+    t_win = d['t']
+    measured = d['i_time'][test_idx, :, 0].astype(float)
+    theta1 = d['theta1'][test_idx]
+    trunc = rrmse(phasors_to_time(rotate_phasors(I_true, theta1), t_win), measured)
+    print(f'Truncation floor (9 orders vs measured i_r): RRMSE mean {trunc.mean():.2f} %')
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    summary = []
+    per_h = []
+    print('=== Test-set metrics ===')
+    for name in names:
+        I_pred = to_complex(p[f'pred_{name}'])
+        mag_err = np.abs(np.abs(I_pred) - np.abs(I_true))
+        mape_h = 100 * np.mean(mag_err / np.abs(I_true), axis=0)
+        # Same error as a % of the fundamental, which does not blow up when Ih is tiny
+        nmae_h = 100 * np.mean(mag_err / I1_mag, axis=0)
+        phase_h = np.degrees(np.mean(np.abs(np.angle(I_pred / I_true)), axis=0))
+
+        rr = rrmse(phasors_to_time(I_pred, t_period), true_wave)
+        pred_win = phasors_to_time(rotate_phasors(I_pred, theta1), t_win)
+        rr_meas = rrmse(pred_win, measured)
+
+        summary.append([name, round(mape_h[1:].mean(), 3), round(mape_h[0], 3),
+                        round(phase_h[1:].mean(), 3), round(nmae_h[1:].mean(), 4),
+                        round(rr.mean(), 3), round(np.median(rr), 3), round(rr_meas.mean(), 3)])
+        for k, h in enumerate(H):
+            per_h.append([name, h, round(mape_h[k], 3), round(nmae_h[k], 4), round(phase_h[k], 3)])
+        print(f'{name}: MAPE h>1 {mape_h[1:].mean():.2f} %, MAPE h=1 {mape_h[0]:.2f} %, '
+              f'phase MAE h>1 {phase_h[1:].mean():.2f} deg, RRMSE {rr.mean():.2f} % '
+              f'(median {np.median(rr):.2f} %), RRMSE vs measured {rr_meas.mean():.2f} %')
+
+    write_csv(os.path.join(args.out_dir, 'metrics_summary.csv'),
+              ['model', 'mape_mag_h_gt1_pct', 'mape_mag_h1_pct', 'mae_phase_h_gt1_deg',
+               'mag_err_pct_of_I1_h_gt1', 'rrmse_mean_pct', 'rrmse_median_pct',
+               'rrmse_vs_measured_pct'], summary)
+    write_csv(os.path.join(args.out_dir, 'metrics_per_harmonic.csv'),
+              ['model', 'h', 'mape_mag_pct', 'mag_err_pct_of_I1', 'mae_phase_deg'], per_h)
+    print(f'Saved metrics_summary.csv and metrics_per_harmonic.csv in {args.out_dir}')
+
+
+if __name__ == '__main__':
+    main()
