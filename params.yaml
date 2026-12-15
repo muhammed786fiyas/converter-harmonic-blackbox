@@ -1,0 +1,38 @@
+# All settings for the pipeline. Change values here only; dvc repro re-runs what depends on them.
+
+data:
+  seed: 42
+  n_per_level: 1000                 # scenarios per upstream inductance
+  L_up_uH: [100, 400, 800]
+  harmonics: [1, 5, 7, 11, 13, 17, 19, 23, 25]
+  v1_peak: 338                      # fundamental phase peak (V), 414 V rms line-to-line
+  thd_max: 8                        # IEC 61000-2-2 THDv limit (%)
+  R_L_min: 36.75
+  R_L_max: 720
+  load_sampling: uniform_G          # uniform_G: uniform in 1/RL; light_heavy: extra light-load scenarios
+  light_fraction: 0.5               # light_heavy only: share of scenarios drawn from light loads
+  light_max_kW: 2                   # light_heavy only: upper load power of the light band
+  batch_size: 100
+
+sim:
+  stop_time: 0.3                    # s
+  t_discard: 0.1                    # s, transient settles in < 0.04 s
+  step: 1.0e-5                      # s, powergui sample time of the model
+  decim: 5                          # keep every 5th sample (400 per period)
+  R_up: 0.25                        # ohm
+  Vc0: 559                          # V, capacitor pre-charge
+
+split:
+  test_size: 0.2
+  seed: 42
+
+cv:
+  folds: 5
+  mlp_sizes: [[32], [64], [64, 64], [128, 128]]
+
+train:
+  mlp_solver: lbfgs
+  mlp_max_iter: 20000
+  paper_layers: [32]
+  tuned_layers: [64, 64]            # best mean RRMSE in cross-validation
+  rf_trees: 200

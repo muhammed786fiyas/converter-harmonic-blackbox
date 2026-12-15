@@ -7,23 +7,23 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from utils import F0, H, phasors_to_time, rotate_phasors, rrmse, to_complex
+from utils import F0, PARAMS_FILE, load_params, phasors_to_time, rotate_phasors, rrmse, to_complex, tuned_name
 
 DATA_FILE = '../data/processed/dataset.npz'
 PRED_FILE = '../results/models/predictions.npz'
 OUT_DIR = '../results/figures'
-OVERLAY_MODEL = 'MLP_2x64'
 OVERLAY_PERIODS = 2
 WAVEFORM_POWERS_W = [600, 7500]          # light and heavy load examples for the waveform figure
-SPECTRUM_MODELS = ['MLP', 'MLP_2x64', 'RF', 'DT']
-LOAD_MODELS = ['MLP', 'MLP_2x64']
+SPECTRUM_MODELS = ['MLP', 'TUNED', 'RF', 'DT']   # 'TUNED' = the tuned MLP from params.yaml
+LOAD_MODELS = ['MLP', 'TUNED']
 LOAD_BANDS_KW = [(0, 1), (1, 2), (2, 4), (4, 9)]
 N_PER_PERIOD = 400
 DPI = 200
 
 # Fixed colour per model (validated categorical palette), neutral ink for the truth
-COLORS = {'LR': '#eda100', 'MLP': '#2a78d6', 'MLP_2x64': '#e87ba4', 'DT': '#1baf7a', 'RF': '#eb6834'}
-LABELS = {'LR': 'Linear', 'MLP': 'MLP 1x32', 'MLP_2x64': 'MLP 2x64', 'DT': 'DT', 'RF': 'RF'}
+COLORS = {'LR': '#eda100', 'MLP': '#2a78d6', 'DT': '#1baf7a', 'RF': '#eb6834'}
+LABELS = {'LR': 'Linear', 'MLP': 'MLP 1x32', 'DT': 'DT', 'RF': 'RF'}
+TUNED_COLOR = '#e87ba4'
 PHASE_COLORS = ['#2a78d6', '#eb6834', '#1baf7a']
 TRUE_COLOR = '#3d3d3a'
 
@@ -33,6 +33,15 @@ def style(ax):
     ax.set_axisbelow(True)
     for side in ['top', 'right']:
         ax.spines[side].set_visible(False)
+
+
+def color_of(name):
+    return COLORS.get(name, TUNED_COLOR)
+
+
+def label_of(name):
+    # Tuned MLP key 'MLP_2x64' -> label 'MLP 2x64'
+    return LABELS.get(name, name.replace('_', ' '))
 
 
 def fundamental_power(d, rows):
@@ -70,9 +79,8 @@ def plot_waveforms(d, out_file):
     plt.close(fig)
 
 
-def plot_spectra(I_true, preds, P1, out_file):
+def plot_spectra(I_true, preds, P1, H, names, out_file):
     picks, labels = pick_by_power(P1)
-    names = [n for n in SPECTRUM_MODELS if n in preds]
     width = 0.8 / (len(names) + 1)
     x = np.arange(len(H) - 1)
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.4))
@@ -81,7 +89,7 @@ def plot_spectra(I_true, preds, P1, out_file):
         ax.bar(x - 0.4 + width / 2, 100 * np.abs(I_true[k, 1:]) / I1, width, color=TRUE_COLOR, label='true')
         for j, name in enumerate(names):
             ax.bar(x - 0.4 + width * (j + 1.5), 100 * np.abs(preds[name][k, 1:]) / I1, width,
-                   color=COLORS[name], label=LABELS[name])
+                   color=color_of(name), label=label_of(name))
         ax.set_title(f'{label} load: P1 = {P1[k] / 1e3:.2f} kW', fontsize=14, loc='left')
         ax.set_xticks(x)
         ax.set_xticklabels([str(h) for h in H[1:]], fontsize=12)
@@ -97,15 +105,15 @@ def plot_spectra(I_true, preds, P1, out_file):
     plt.close(fig)
 
 
-def plot_errors(I_true, preds, names, out_file):
+def plot_errors(I_true, preds, names, H, out_file):
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
     for name in names:
         I_pred = preds[name]
         mape = 100 * np.mean(np.abs(np.abs(I_pred) - np.abs(I_true)) / np.abs(I_true), axis=0)
         phase = np.degrees(np.mean(np.abs(np.angle(I_pred / I_true)), axis=0))
         # h = 1 is left out: its error is on a different scale (see metrics_per_harmonic.csv)
-        axes[0].plot(H[1:], mape[1:], '-o', color=COLORS[name], linewidth=1.5, markersize=5, label=LABELS[name])
-        axes[1].plot(H[1:], phase[1:], '-o', color=COLORS[name], linewidth=1.5, markersize=5, label=LABELS[name])
+        axes[0].plot(H[1:], mape[1:], '-o', color=color_of(name), linewidth=1.5, markersize=5, label=label_of(name))
+        axes[1].plot(H[1:], phase[1:], '-o', color=color_of(name), linewidth=1.5, markersize=5, label=label_of(name))
     axes[0].set_ylabel('MAPE of |I_h| (%)')
     axes[1].set_ylabel('MAE of phase (deg)')
     for ax in axes:
@@ -118,19 +126,18 @@ def plot_errors(I_true, preds, names, out_file):
     plt.close(fig)
 
 
-def plot_error_by_load(I_true, preds, P1, out_file):
+def plot_error_by_load(I_true, preds, P1, H, names, out_file):
     t = np.arange(N_PER_PERIOD) / (N_PER_PERIOD * F0)
-    true_wave = phasors_to_time(I_true, t)
+    true_wave = phasors_to_time(I_true, t, H)
     P_kw = P1 / 1e3
     in_band = [(P_kw >= lo) & (P_kw < hi) for lo, hi in LOAD_BANDS_KW]
-    names = [n for n in LOAD_MODELS if n in preds]
     x = np.arange(len(LOAD_BANDS_KW))
     width = 0.8 / len(names)
     fig, ax = plt.subplots(figsize=(7.5, 3.8))
     for j, name in enumerate(names):
-        err = rrmse(phasors_to_time(preds[name], t), true_wave)
+        err = rrmse(phasors_to_time(preds[name], t, H), true_wave)
         vals = [err[m].mean() for m in in_band]
-        bars = ax.bar(x - 0.4 + width * (j + 0.5), vals, width * 0.95, color=COLORS[name], label=LABELS[name])
+        bars = ax.bar(x - 0.4 + width * (j + 0.5), vals, width * 0.95, color=color_of(name), label=label_of(name))
         for b in bars:
             ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.6, f'{b.get_height():.1f}',
                     ha='center', fontsize=9, color=TRUE_COLOR)
@@ -150,7 +157,7 @@ def plot_error_by_load(I_true, preds, P1, out_file):
     plt.close(fig)
 
 
-def plot_overlay(d, test_idx, I_true, I_pred, model, P1, out_file):
+def plot_overlay(d, test_idx, I_true, I_pred, model, P1, H, out_file):
     k = pick_by_power(P1)[0][1]
     row = test_idx[k]
     t = d['t']
@@ -158,13 +165,13 @@ def plot_overlay(d, test_idx, I_true, I_pred, model, P1, out_file):
     t = t[:n_keep]
     theta1 = d['theta1'][row]
     measured = d['i_time'][row, :n_keep, 0]
-    true9 = phasors_to_time(rotate_phasors(I_true[k], theta1), t)
-    pred9 = phasors_to_time(rotate_phasors(I_pred[k], theta1), t)
+    true9 = phasors_to_time(rotate_phasors(I_true[k], theta1, H), t, H)
+    pred9 = phasors_to_time(rotate_phasors(I_pred[k], theta1, H), t, H)
 
     fig, ax = plt.subplots(figsize=(9, 4))
     ax.plot(1e3 * t, measured, color='#b5b4ad', linewidth=3, label='simulated i_r')
     ax.plot(1e3 * t, true9, color=TRUE_COLOR, linewidth=1.2, label='true, 9 orders (IDFT)')
-    ax.plot(1e3 * t, pred9, '--', color=COLORS[model], linewidth=1.5, label=f'{LABELS[model]} prediction (IDFT)')
+    ax.plot(1e3 * t, pred9, '--', color=color_of(model), linewidth=1.5, label=f'{label_of(model)} prediction (IDFT)')
     ax.set_xlabel('t (ms)')
     ax.set_ylabel('i_r (A)')
     ax.set_title(f'Test scenario {int(d["scenario_id"][row])}, RL = {d["R_L"][row]:.1f} ohm, '
@@ -181,11 +188,18 @@ def main():
     parser.add_argument('--data', default=DATA_FILE)
     parser.add_argument('--pred', default=PRED_FILE)
     parser.add_argument('--out_dir', default=OUT_DIR)
-    parser.add_argument('--model', default=OVERLAY_MODEL, help='model for the time overlay')
+    parser.add_argument('--model', default=None, help='model for the time overlay (default: the tuned MLP)')
+    parser.add_argument('--params', default=PARAMS_FILE)
     args = parser.parse_args()
+
+    tuned = tuned_name(load_params(args.params)['train']['tuned_layers'])
+    model = args.model
+    if model is None:
+        model = tuned
 
     d = np.load(args.data)
     p = np.load(args.pred)
+    H = d['H']
     test_idx = p['test_idx']
     names = [str(n) for n in p['names']]
     I_true = to_complex(p['Y_test'])
@@ -194,11 +208,15 @@ def main():
 
     os.makedirs(args.out_dir, exist_ok=True)
     plot_waveforms(d, os.path.join(args.out_dir, 'waveforms_light_heavy.png'))
-    plot_spectra(I_true, preds, P1, os.path.join(args.out_dir, 'spectrum_samples.png'))
-    plot_errors(I_true, preds, names, os.path.join(args.out_dir, 'error_vs_order.png'))
-    plot_error_by_load(I_true, preds, P1, os.path.join(args.out_dir, 'rrmse_by_load.png'))
-    plot_overlay(d, test_idx, I_true, preds[args.model], args.model, P1,
-                 os.path.join(args.out_dir, f'time_overlay_{args.model}.png'))
+    spectrum_models = [m.replace('TUNED', tuned) for m in SPECTRUM_MODELS]
+    load_models = [m.replace('TUNED', tuned) for m in LOAD_MODELS]
+    plot_spectra(I_true, preds, P1, H, [n for n in spectrum_models if n in preds],
+                 os.path.join(args.out_dir, 'spectrum_samples.png'))
+    plot_errors(I_true, preds, names, H, os.path.join(args.out_dir, 'error_vs_order.png'))
+    plot_error_by_load(I_true, preds, P1, H, [n for n in load_models if n in preds],
+                       os.path.join(args.out_dir, 'rrmse_by_load.png'))
+    plot_overlay(d, test_idx, I_true, preds[model], model, P1, H,
+                 os.path.join(args.out_dir, f'time_overlay_{model}.png'))
     print(f'Saved 5 figures in {args.out_dir}')
 
 

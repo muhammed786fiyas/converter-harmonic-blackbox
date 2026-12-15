@@ -6,14 +6,14 @@ import os
 import numpy as np
 from scipy.io import loadmat
 
-from utils import F0, H, window_phasors, rotate_phasors
+from utils import F0, PARAMS_FILE, load_params, window_phasors, rotate_phasors
 
 RAW_DIR = '../data/raw'
 OUT_FILE = '../data/processed/dataset.npz'
 PATTERN = 'batch_*.mat'
 
 
-def load_batches(raw_dir, pattern):
+def load_batches(raw_dir, pattern, H):
     files = sorted(glob.glob(os.path.join(raw_dir, pattern)))
     if len(files) == 0:
         raise FileNotFoundError(f'No files matching {pattern} in {raw_dir}')
@@ -39,7 +39,7 @@ def load_batches(raw_dir, pattern):
         parts['scenario_id'].append(d['scenario_id'].ravel()[ok])
         t = d['t'].ravel()
         if not np.array_equal(d['H'].ravel().astype(int), H):
-            raise ValueError(f'{f}: harmonic orders differ from utils.H')
+            raise ValueError(f'{f}: harmonic orders differ from params.yaml')
 
     data = {k: np.concatenate(v) for k, v in parts.items()}
     print(f'Loaded {len(files)} files, {len(data["R_L"])} scenarios, {n_failed} failed runs dropped')
@@ -51,9 +51,11 @@ def main():
     parser.add_argument('--raw_dir', default=RAW_DIR)
     parser.add_argument('--pattern', default=PATTERN)
     parser.add_argument('--out', default=OUT_FILE)
+    parser.add_argument('--params', default=PARAMS_FILE)
     args = parser.parse_args()
 
-    data, t = load_batches(args.raw_dir, args.pattern)
+    H = np.array(load_params(args.params)['data']['harmonics'])
+    data, t = load_batches(args.raw_dir, args.pattern, H)
 
     dt = t[1] - t[0]
     n_samples = data['v'].shape[1]
@@ -63,17 +65,17 @@ def main():
     # (n, samples, phase) -> (n, phase, samples) so the DFT runs along the last axis
     v = np.moveaxis(data['v'].astype(float), 1, -1)
     i = np.moveaxis(data['i'].astype(float), 1, -1)
-    V_abs = window_phasors(v, n_periods)
-    I_abs = window_phasors(i, n_periods)
+    V_abs = window_phasors(v, n_periods, H)
+    I_abs = window_phasors(i, n_periods, H)
 
     # Reference all phasors to the PoC fundamental of phase R, so the
     # mapping does not depend on where the window happens to start
     theta1 = np.angle(V_abs[:, 0, 0])
-    V = rotate_phasors(V_abs, -theta1[:, None])
-    I = rotate_phasors(I_abs, -theta1[:, None])
+    V = rotate_phasors(V_abs, -theta1[:, None], H)
+    I = rotate_phasors(I_abs, -theta1[:, None], H)
 
     # Sanity checks: phase symmetry of the currents, and PoC THDv
-    I_y_sym = rotate_phasors(I[:, 0, :], -2 * np.pi / 3)
+    I_y_sym = rotate_phasors(I[:, 0, :], -2 * np.pi / 3, H)
     rel = np.abs(I[:, 1, :] - I_y_sym) / np.abs(I[:, 0, :1])
     thd_poc = 100 * np.sqrt((np.abs(V[:, 0, 1:]) ** 2).sum(axis=1)) / np.abs(V[:, 0, 0])
     print(f'Phase symmetry error (Y vs R rotated): max {100 * rel.max():.3f} % of I1')

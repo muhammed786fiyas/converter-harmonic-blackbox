@@ -1,16 +1,19 @@
-function res = run_scenario(sc, model)
+function res = run_scenario(sc, model, cfg)
 % RUN_SCENARIO  Simulate one scenario and return the steady-state window.
-%   res = run_scenario(sc, model) sets the model variables from the
+%   res = run_scenario(sc, model, cfg) sets the model variables from the
 %   scenario struct sc (see sample_scenario), runs the simulation, and
 %   returns res.t, res.v (N x 3, v_r v_y v_b) and res.i (N x 3, i_r i_y i_b).
+%   cfg is the 'sim' part of config.json (written from params.yaml).
 
-R_UP = 0.25;
-VC0 = 559;          % pre-charge DC capacitor near the expected bus voltage
 F0 = 50;
-STOP_TIME = 0.3;
-T_DISCARD = 0.1;    % transient settles in < 0.04 s even at RL = 720 ohm
-N_WIN = 20000;      % 10 periods at the 1e-5 s step
-DECIM = 5;          % keep every 5th sample (5e-5 s, 400 per period) to keep files small
+R_UP = cfg.R_up;
+VC0 = cfg.Vc0;              % pre-charge DC capacitor near the expected bus voltage
+STOP_TIME = cfg.stop_time;
+T_DISCARD = cfg.t_discard;  % transient settles in < 0.04 s even at RL = 720 ohm
+% Window from t_discard to the end; step must match the model's solver step.
+% 0.2 s at 1e-5 s gives 20000 samples = 10 periods
+N_WIN = round((STOP_TIME - T_DISCARD) / cfg.step);
+DECIM = cfg.decim;          % keep every 5th sample (5e-5 s, 400 per period) to keep files small
 
 % Phase Y and B shift by -120*h and -240*h degrees
 ph_y = sc.phase_r - 2 * pi / 3 * sc.H;
@@ -55,4 +58,4 @@ end
 res.t = t(idx) - t(k0);
 res.v = w(:, 1:3);
 res.i = w(:, 4:6);
-end
+end

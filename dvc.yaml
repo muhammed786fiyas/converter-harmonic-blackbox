@@ -1,0 +1,122 @@
+# Pipeline: params.yaml -> MATLAB simulation -> dataset -> models -> metrics, figures, tables.
+# Python stages run inside python/, so paths are relative to that folder.
+# Small text outputs (tables, figures, metrics) stay in git (cache: false);
+# large ones (raw data, dataset, models) go to the DVC remote.
+
+stages:
+  export_config:
+    wdir: python
+    cmd: python 0-export_config.py
+    deps:
+      - 0-export_config.py
+    params:
+      - ../params.yaml:
+          - data
+          - sim
+    outs:
+      - ../data/config.json:
+          cache: false
+
+  generate:
+    wdir: matlab
+    cmd: matlab -batch "generate_dataset('../data/config.json')"
+    deps:
+      - generate_dataset.m
+      - sample_scenario.m
+      - run_scenario.m
+      - harmonic_rectifier.slx
+      - ../data/config.json
+    outs:
+      - ../data/raw
+
+  build_dataset:
+    wdir: python
+    cmd: python 1-build_dataset.py
+    deps:
+      - 1-build_dataset.py
+      - utils.py
+      - ../data/raw
+    params:
+      - ../params.yaml:
+          - data.harmonics
+    outs:
+      - ../data/processed/dataset.npz
+
+  cross_validate:
+    wdir: python
+    cmd: python 2-cross_validate.py
+    deps:
+      - 2-cross_validate.py
+      - utils.py
+      - ../data/processed/dataset.npz
+    params:
+      - ../params.yaml:
+          - split
+          - cv
+          - train.mlp_solver
+          - train.mlp_max_iter
+          - train.rf_trees
+    outs:
+      - ../results/tables/cv_results.csv:
+          cache: false
+
+  train:
+    wdir: python
+    cmd: python 3-train_models.py
+    deps:
+      - 3-train_models.py
+      - utils.py
+      - ../data/processed/dataset.npz
+    params:
+      - ../params.yaml:
+          - split
+          - train
+    outs:
+      - ../results/models
+
+  evaluate:
+    wdir: python
+    cmd: python 4-evaluate.py
+    deps:
+      - 4-evaluate.py
+      - utils.py
+      - ../data/processed/dataset.npz
+      - ../results/models
+    outs:
+      - ../results/tables/metrics_summary.csv:
+          cache: false
+      - ../results/tables/metrics_per_harmonic.csv:
+          cache: false
+    metrics:
+      - ../results/metrics.json:
+          cache: false
+
+  plots:
+    wdir: python
+    cmd: python 5-make_plots.py
+    deps:
+      - 5-make_plots.py
+      - utils.py
+      - ../data/processed/dataset.npz
+      - ../results/models
+    params:
+      - ../params.yaml:
+          - train.tuned_layers
+    outs:
+      - ../results/figures:
+          cache: false
+
+  current_table:
+    wdir: python
+    cmd: python 6-make_current_table.py
+    deps:
+      - 6-make_current_table.py
+      - utils.py
+      - ../data/processed/dataset.npz
+      - ../results/models
+    params:
+      - ../params.yaml:
+          - train.tuned_layers
+    outs:
+      - ../results/current_table:
+          cache: false

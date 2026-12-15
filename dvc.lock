@@ -1,0 +1,277 @@
+schema: '2.0'
+stages:
+  export_config:
+    cmd: python 0-export_config.py
+    deps:
+    - path: 0-export_config.py
+      hash: md5
+      md5: 0d772a5e0db66f7f0a4f30066f3e8a0b
+      size: 855
+    params:
+      ../params.yaml:
+        data:
+          seed: 42
+          n_per_level: 1000
+          L_up_uH:
+          - 100
+          - 400
+          - 800
+          harmonics:
+          - 1
+          - 5
+          - 7
+          - 11
+          - 13
+          - 17
+          - 19
+          - 23
+          - 25
+          v1_peak: 338
+          thd_max: 8
+          R_L_min: 36.75
+          R_L_max: 720
+          load_sampling: uniform_G
+          light_fraction: 0.5
+          light_max_kW: 2
+          batch_size: 100
+        sim:
+          stop_time: 0.3
+          t_discard: 0.1
+          step: 1e-05
+          decim: 5
+          R_up: 0.25
+          Vc0: 559
+    outs:
+    - path: ../data/config.json
+      hash: md5
+      md5: 2b48433387697310a6377431cd1d4d3a
+      size: 579
+  generate:
+    cmd: matlab -batch "generate_dataset('../data/config.json')"
+    deps:
+    - path: ../data/config.json
+      hash: md5
+      md5: 2b48433387697310a6377431cd1d4d3a
+      size: 579
+    - path: generate_dataset.m
+      hash: md5
+      md5: 2ebeb3cf7aa831cf6600292de691c8cb
+      size: 3575
+    - path: harmonic_rectifier.slx
+      hash: md5
+      md5: 6e9fb157dd2d3585d40376e3fcd37fc6
+      size: 122473
+    - path: run_scenario.m
+      hash: md5
+      md5: 583a25f970ed8d90659a3331ae9e97b6
+      size: 2308
+    - path: sample_scenario.m
+      hash: md5
+      md5: 500e3b25b0d10fc5b3cff6d17f3af6c5
+      size: 2057
+    outs:
+    - path: ../data/raw
+      hash: md5
+      md5: fe4ca2b369ef66c5a77cbd4f762a68a1.dir
+      size: 254127748
+      nfiles: 31
+  build_dataset:
+    cmd: python 1-build_dataset.py
+    deps:
+    - path: ../data/raw
+      hash: md5
+      md5: fe4ca2b369ef66c5a77cbd4f762a68a1.dir
+      size: 254127748
+      nfiles: 31
+    - path: 1-build_dataset.py
+      hash: md5
+      md5: f1af9ae6f5a9c9fafd7f03a5ab0edabf
+      size: 3832
+    - path: utils.py
+      hash: md5
+      md5: 5c5d8070f0ccd8dc651ce58333c0e471
+      size: 2191
+    params:
+      ../params.yaml:
+        data.harmonics:
+        - 1
+        - 5
+        - 7
+        - 11
+        - 13
+        - 17
+        - 19
+        - 23
+        - 25
+    outs:
+    - path: ../data/processed/dataset.npz
+      hash: md5
+      md5: ffd639286eaa8610d75057c1aa94ec09
+      size: 147161004
+  cross_validate:
+    cmd: python 2-cross_validate.py
+    deps:
+    - path: ../data/processed/dataset.npz
+      hash: md5
+      md5: ffd639286eaa8610d75057c1aa94ec09
+      size: 147161004
+    - path: 2-cross_validate.py
+      hash: md5
+      md5: 7c09adc852096ada32a0febe422c1f2d
+      size: 4075
+    - path: utils.py
+      hash: md5
+      md5: 5c5d8070f0ccd8dc651ce58333c0e471
+      size: 2191
+    params:
+      ../params.yaml:
+        cv:
+          folds: 5
+          mlp_sizes:
+          - - 32
+          - - 64
+          - - 64
+            - 64
+          - - 128
+            - 128
+        split:
+          test_size: 0.2
+          seed: 42
+        train.mlp_max_iter: 20000
+        train.mlp_solver: lbfgs
+        train.rf_trees: 200
+    outs:
+    - path: ../results/tables/cv_results.csv
+      hash: md5
+      md5: e43f2b2ad70668bafd68214aceaa98a6
+      size: 303
+  train:
+    cmd: python 3-train_models.py
+    deps:
+    - path: ../data/processed/dataset.npz
+      hash: md5
+      md5: ffd639286eaa8610d75057c1aa94ec09
+      size: 147161004
+    - path: 3-train_models.py
+      hash: md5
+      md5: 1f89fe51cf8d2408535efd3538c37707
+      size: 3324
+    - path: utils.py
+      hash: md5
+      md5: 5c5d8070f0ccd8dc651ce58333c0e471
+      size: 2191
+    params:
+      ../params.yaml:
+        split:
+          test_size: 0.2
+          seed: 42
+        train:
+          mlp_solver: lbfgs
+          mlp_max_iter: 20000
+          paper_layers:
+          - 32
+          tuned_layers:
+          - 64
+          - 64
+          rf_trees: 200
+    outs:
+    - path: ../results/models
+      hash: md5
+      md5: 32aa7b70c382308a63f8996052273817.dir
+      size: 127899324
+      nfiles: 6
+  evaluate:
+    cmd: python 4-evaluate.py
+    deps:
+    - path: ../data/processed/dataset.npz
+      hash: md5
+      md5: ffd639286eaa8610d75057c1aa94ec09
+      size: 147161004
+    - path: ../results/models
+      hash: md5
+      md5: 32aa7b70c382308a63f8996052273817.dir
+      size: 127899324
+      nfiles: 6
+    - path: 4-evaluate.py
+      hash: md5
+      md5: b5de3eba312ee91de4a6d7b2d91c2905
+      size: 4149
+    - path: utils.py
+      hash: md5
+      md5: 5c5d8070f0ccd8dc651ce58333c0e471
+      size: 2191
+    outs:
+    - path: ../results/metrics.json
+      hash: md5
+      md5: 141388dd269132378923cd2fa5fdfe35
+      size: 777
+    - path: ../results/tables/metrics_per_harmonic.csv
+      hash: md5
+      md5: e27c8dad6e29c3a27eeb12a27ce139e1
+      size: 1315
+    - path: ../results/tables/metrics_summary.csv
+      hash: md5
+      md5: e62152b89149fca3d605d26feba8e38e
+      size: 397
+  plots:
+    cmd: python 5-make_plots.py
+    deps:
+    - path: ../data/processed/dataset.npz
+      hash: md5
+      md5: ffd639286eaa8610d75057c1aa94ec09
+      size: 147161004
+    - path: ../results/models
+      hash: md5
+      md5: 32aa7b70c382308a63f8996052273817.dir
+      size: 127899324
+      nfiles: 6
+    - path: 5-make_plots.py
+      hash: md5
+      md5: 9df2312f8c45103a6690e3c03bf99e5c
+      size: 9433
+    - path: utils.py
+      hash: md5
+      md5: 5c5d8070f0ccd8dc651ce58333c0e471
+      size: 2191
+    params:
+      ../params.yaml:
+        train.tuned_layers:
+        - 64
+        - 64
+    outs:
+    - path: ../results/figures
+      hash: md5
+      md5: 22660cabf155df9e904eb048d6540c1b.dir
+      size: 696048
+      nfiles: 5
+  current_table:
+    cmd: python 6-make_current_table.py
+    deps:
+    - path: ../data/processed/dataset.npz
+      hash: md5
+      md5: ffd639286eaa8610d75057c1aa94ec09
+      size: 147161004
+    - path: ../results/models
+      hash: md5
+      md5: 32aa7b70c382308a63f8996052273817.dir
+      size: 127899324
+      nfiles: 6
+    - path: 6-make_current_table.py
+      hash: md5
+      md5: b722d3f4d1857f0ac7d77d86de52dce5
+      size: 3461
+    - path: utils.py
+      hash: md5
+      md5: 5c5d8070f0ccd8dc651ce58333c0e471
+      size: 2191
+    params:
+      ../params.yaml:
+        train.tuned_layers:
+        - 64
+        - 64
+    outs:
+    - path: ../results/current_table
+      hash: md5
+      md5: d2965b93e6bc3cb5de8ac8e05b88cef6.dir
+      size: 11476
+      nfiles: 2

@@ -1,4 +1,4 @@
-"""Train LR, MLP 1x32 (paper), MLP 2x64 (chosen by 2-cross_validate.py), DT and RF on Vh -> Ih."""
+"""Train LR, the paper MLP, the tuned MLP (chosen by 2-cross_validate.py), DT and RF on Vh -> Ih."""
 import argparse
 import os
 import pickle
@@ -12,27 +12,25 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.ensemble import RandomForestRegressor
 
-from utils import build_xy
+from utils import PARAMS_FILE, build_xy, load_params, tuned_name
 
 DATA_FILE = '../data/processed/dataset.npz'
 OUT_DIR = '../results/models'
-TEST_SIZE = 0.2
-SEED = 42
-MLP_SOLVER = 'lbfgs'   # clearly better than adam on this small dataset (RRMSE 10 % vs 18 % on 400 runs)
-MLP_MAX_ITER = 20000
-TUNED_MLP_LAYERS = (64, 64)   # best mean RRMSE in 5-fold CV, see 2-cross_validate.py
-RF_TREES = 200
 
 
-def make_models():
+def make_models(p):
+    # lbfgs: clearly better than adam on this small dataset (RRMSE 10 % vs 18 % on 400 runs)
+    seed = p['split']['seed']
+    tr = p['train']
     return {
         'LR': LinearRegression(),
-        'MLP': MLPRegressor(hidden_layer_sizes=(32,), activation='tanh', solver=MLP_SOLVER,
-                            max_iter=MLP_MAX_ITER, random_state=SEED),
-        'MLP_2x64': MLPRegressor(hidden_layer_sizes=TUNED_MLP_LAYERS, activation='tanh',
-                                 solver=MLP_SOLVER, max_iter=MLP_MAX_ITER, random_state=SEED),
-        'DT': DecisionTreeRegressor(random_state=SEED),
-        'RF': RandomForestRegressor(n_estimators=RF_TREES, random_state=SEED, n_jobs=-1),
+        'MLP': MLPRegressor(hidden_layer_sizes=tuple(tr['paper_layers']), activation='tanh',
+                            solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'], random_state=seed),
+        tuned_name(tr['tuned_layers']): MLPRegressor(hidden_layer_sizes=tuple(tr['tuned_layers']), activation='tanh',
+                                                     solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'],
+                                                     random_state=seed),
+        'DT': DecisionTreeRegressor(random_state=seed),
+        'RF': RandomForestRegressor(n_estimators=tr['rf_trees'], random_state=seed, n_jobs=-1),
     }
 
 
@@ -40,12 +38,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data', default=DATA_FILE)
     parser.add_argument('--out_dir', default=OUT_DIR)
+    parser.add_argument('--params', default=PARAMS_FILE)
     args = parser.parse_args()
 
+    p = load_params(args.params)
     d = np.load(args.data)
     X, Y = build_xy(d)
     idx = np.arange(len(X))
-    train_idx, test_idx = train_test_split(idx, test_size=TEST_SIZE, random_state=SEED)
+    train_idx, test_idx = train_test_split(idx, test_size=p['split']['test_size'], random_state=p['split']['seed'])
     print(f'{len(X)} scenarios: {len(train_idx)} train, {len(test_idx)} test, '
           f'{X.shape[1]} inputs, {Y.shape[1]} outputs')
 
@@ -59,7 +59,7 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     preds = {}
     print('=== Training ===')
-    for name, model in make_models().items():
+    for name, model in make_models(p).items():
         t0 = time.time()
         model.fit(Xtr, Ytr)
         fit_s = time.time() - t0

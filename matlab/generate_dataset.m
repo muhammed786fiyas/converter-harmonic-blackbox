@@ -1,21 +1,26 @@
-function generate_dataset(n_trial)
+function generate_dataset(config_file, n_trial)
 % GENERATE_DATASET  Run all scenarios and save raw windows in batches.
-%   generate_dataset()     full run, saves ../data/raw/batch_001.mat, ...
-%                          Re-running skips batches already on disk.
-%   generate_dataset(10)   trial: first 10 scenarios only, saves
-%                          ../data/raw/trial.mat (ignored by Python).
-% Run from the matlab folder.
+%   generate_dataset(cfg_file)       full run, saves ../data/raw/batch_001.mat, ...
+%                                    Re-running skips batches already on disk.
+%   generate_dataset(cfg_file, 10)   trial: first 10 scenarios only, saves
+%                                    ../data/raw/trial.mat (ignored by Python).
+% cfg_file defaults to ../data/config.json, written from params.yaml by
+% python/0-export_config.py. Run from the matlab folder.
 
 MODEL = 'harmonic_rectifier';
 OUT_DIR = fullfile('..', 'data', 'raw');
-L_LEVELS = [100 400 800] * 1e-6;
-N_PER_L = 1000;
-BATCH_SIZE = 100;
-SEED = 42;
 
 if nargin < 1
+    config_file = fullfile('..', 'data', 'config.json');
+end
+if nargin < 2
     n_trial = 0;
 end
+cfg = jsondecode(fileread(config_file));
+L_LEVELS = cfg.data.L_up_uH(:)' * 1e-6;
+N_PER_L = cfg.data.n_per_level;
+BATCH_SIZE = cfg.data.batch_size;
+SEED = cfg.data.seed;
 if ~exist(OUT_DIR, 'dir')
     mkdir(OUT_DIR);
 end
@@ -28,7 +33,7 @@ L_list = L_list(randperm(numel(L_list)));   % mix L levels across batches
 n_total = numel(L_list);
 scen = cell(1, n_total);
 for k = 1:n_total
-    scen{k} = sample_scenario(L_list(k));
+    scen{k} = sample_scenario(L_list(k), cfg.data);
 end
 fprintf('Drew %d scenarios (%d per L level)\n', n_total, N_PER_L);
 
@@ -36,7 +41,7 @@ load_system(MODEL);
 
 if n_trial > 0
     out_file = fullfile(OUT_DIR, 'trial.mat');
-    run_batch(scen, 1:n_trial, MODEL, out_file);
+    run_batch(scen, 1:n_trial, MODEL, cfg.sim, out_file);
     return;
 end
 
@@ -49,14 +54,14 @@ for b = 1:n_batches
         continue;
     end
     ids = (b - 1) * BATCH_SIZE + 1 : min(b * BATCH_SIZE, n_total);
-    run_batch(scen, ids, MODEL, out_file);
+    run_batch(scen, ids, MODEL, cfg.sim, out_file);
     fprintf('Elapsed %.1f min\n', toc(t_start) / 60);
 end
 fprintf('Done: %d batches in %s\n', n_batches, OUT_DIR);
 end
 
 
-function run_batch(scen, ids, model, out_file)
+function run_batch(scen, ids, model, sim_cfg, out_file)
 % Simulate the scenarios in ids and save them to one .mat file.
 nb = numel(ids);
 n_h = numel(scen{1}.H);
@@ -86,7 +91,7 @@ for k = 1:nb
 
     % One failed run should not stop an overnight job; it is flagged in ok
     try
-        res = run_scenario(sc, model);
+        res = run_scenario(sc, model, sim_cfg);
     catch err
         fprintf('Scenario %d failed: %s\n', ids(k), err.message);
         continue;
@@ -107,4 +112,4 @@ sec_per_run = toc(t_batch) / nb;
 save(out_file, 'v', 'i_cur', 't', 'scenario_id', 'ok', 'L_up', 'R_L', ...
     'thd', 'mag_pct', 'amp', 'phase_r', 'H', 'sec_per_run', '-v7');
 fprintf('Saved %s: %d of %d ok, %.2f s per scenario\n', out_file, sum(ok), nb, sec_per_run);
-end
+end

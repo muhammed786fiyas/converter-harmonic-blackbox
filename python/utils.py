@@ -1,34 +1,47 @@
-"""Shared helpers: harmonic phasors from a time window, and back to time."""
+"""Shared helpers: settings, harmonic phasors from a time window, and back to time."""
 import numpy as np
+import yaml
 
 F0 = 50.0
-H = np.array([1, 5, 7, 11, 13, 17, 19, 23, 25])
+PARAMS_FILE = '../params.yaml'
 
 
-def window_phasors(x, n_periods):
+def load_params(path):
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+
+def tuned_name(layers):
+    # Model key from the hidden layers, e.g. [64, 64] -> 'MLP_2x64', [32, 64] -> 'MLP_32x64'
+    if len(set(layers)) == 1:
+        return f'MLP_{len(layers)}x{layers[0]}'
+    return 'MLP_' + 'x'.join(str(n) for n in layers)
+
+
+def window_phasors(x, n_periods, H):
     # x: (..., n_samples) covering exactly n_periods of F0.
     # Returns peak phasors X (..., len(H)) such that x(t) ~ sum Re(X e^{j h w0 t}).
     n = x.shape[-1]
     spec = np.fft.rfft(x, axis=-1) * 2 / n
-    return spec[..., n_periods * H]
+    return spec[..., n_periods * np.asarray(H)]
 
 
-def phasors_to_time(X, t):
+def phasors_to_time(X, t, H):
     # Inverse DFT restricted to the orders in H. X: (..., len(H)), t: (n_t,) in s.
-    w = 2 * np.pi * F0 * H
+    w = 2 * np.pi * F0 * np.asarray(H)
     return np.real(X @ np.exp(1j * np.outer(w, t)))
 
 
-def rotate_phasors(X, angle):
+def rotate_phasors(X, angle, H):
     # Rotate harmonic h by h * angle (rad). Used for the V1 phase reference and for
     # the -120/-240 deg phase symmetry. angle must have the shape of X without its
     # last axis (or be a scalar), e.g. X (n, 9) with angle (n,).
-    return X * np.exp(1j * np.multiply.outer(angle, H))
+    return X * np.exp(1j * np.multiply.outer(angle, np.asarray(H)))
 
 
 def to_complex(Y):
     # [Re(I_h)..., Im(I_h)...] -> complex phasors, one column per harmonic order
-    n_h = len(H)
+    n_h = Y.shape[-1] // 2
     return Y[..., :n_h] + 1j * Y[..., n_h:]
 
 
