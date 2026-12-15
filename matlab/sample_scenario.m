@@ -6,18 +6,30 @@ function sc = sample_scenario(L_up, cfg)
 
 H = cfg.harmonics(:)';
 V1_PEAK = cfg.v1_peak;      % fundamental phase peak (338 V = 414 V rms line-to-line)
-THD_MAX = cfg.thd_max;      % IEC 61000-2-2 THDv compatibility level (%)
+THD_MAX = cfg.thd_max;      % THDv limit (%)
 RL_MIN = cfg.R_L_min;
 RL_MAX = cfg.R_L_max;
 
-% IEC 61000-2-2 Table 1 limits, % of fundamental
+% Harmonic voltage limits, % of fundamental (same in both standards up to h = 13)
 limits = zeros(1, numel(H));
 limits(H == 5) = 6;
 limits(H == 7) = 5;
 limits(H == 11) = 3.5;
 limits(H == 13) = 3;
-high = H >= 17;
-limits(high) = 2.27 * (17 ./ H(high)) - 0.27;   % IEC formula, valid up to h = 49
+if strcmp(cfg.voltage_limits, 'iec')
+    % IEC 61000-2-2 Table 1
+    high = H >= 17;
+    limits(high) = 2.27 * (17 ./ H(high)) - 0.27;   % IEC formula, valid up to h = 49
+elseif strcmp(cfg.voltage_limits, 'en50160')
+    % EN 50160 Table 1, defined only up to h = 25
+    if any(H > 25)
+        error('sample_scenario:badLimits', 'EN 50160 limits are defined only up to h = 25');
+    end
+    limits(H == 17) = 2;
+    limits(H == 19 | H == 23 | H == 25) = 1.5;
+else
+    error('sample_scenario:badLimits', 'Unknown voltage_limits: %s', cfg.voltage_limits);
+end
 
 % Uniform magnitude per order; redraw if THDv exceeds the limit
 thd = inf;
@@ -33,7 +45,10 @@ phase_r(1) = 0;
 
 G_MIN = 1 / RL_MAX;
 G_MAX = 1 / RL_MIN;
-if strcmp(cfg.load_sampling, 'uniform_G')
+if strcmp(cfg.load_sampling, 'fixed')
+    % One operating point for all scenarios (Zanoun et al.: 1.5 kW)
+    G = 1 / cfg.R_L_fixed;
+elseif strcmp(cfg.load_sampling, 'uniform_G')
     % Uniform in conductance 1/RL, i.e. uniform load power
     G = G_MIN + rand * (G_MAX - G_MIN);
 elseif strcmp(cfg.load_sampling, 'light_heavy')
@@ -57,4 +72,4 @@ sc.phase_r = phase_r;
 sc.thd = thd;
 sc.R_L = 1 / G;
 sc.L_up = L_up;
-end
+end

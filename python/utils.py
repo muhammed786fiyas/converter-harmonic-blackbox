@@ -52,14 +52,27 @@ def rrmse(pred, true):
     return 100 * num / den
 
 
-def build_xy(d):
-    # Inputs: Re/Im of phase-R PoC voltage phasors, load conductance 1/RL, upstream L (uH).
-    # 1/RL is used instead of RL because load power and current scale with it.
+def power_pq(V, I):
+    # Three-phase P and Q (W, var) from phase-R peak phasors, summed over all orders.
+    # Computed from the current, so they carry information about the targets (paper inputs only).
+    S = 1.5 * np.sum(V * np.conj(I), axis=-1)
+    return S.real, S.imag
+
+
+def build_xy(d, extra_inputs):
+    # Inputs: Re/Im of phase-R PoC voltage phasors, then the extra inputs in the given order:
+    # G = load conductance 1/RL (power and current scale with it), L_up = upstream L (uH),
+    # P, Q = active and reactive power at the PoC.
     # Targets: Re/Im of phase-R current phasors.
     V = d['V'][:, 0, :]
     I = d['I'][:, 0, :]
-    G = 1 / d['R_L']
-    L_uH = d['L_up'] * 1e6
-    X = np.hstack([V.real, V.imag, G[:, None], L_uH[:, None]])
+    P, Q = power_pq(V, I)
+    columns = {'G': 1 / d['R_L'], 'L_up': d['L_up'] * 1e6, 'P': P, 'Q': Q}
+    cols = [V.real, V.imag]
+    for name in extra_inputs:
+        if name not in columns:
+            raise ValueError(f'Unknown input {name}, choose from {list(columns)}')
+        cols.append(columns[name][:, None])
+    X = np.hstack(cols)
     Y = np.hstack([I.real, I.imag])
     return X, Y

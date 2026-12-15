@@ -34,5 +34,6 @@ def log_settings(p):
 
 
 def run_label(p):
-    # Short default run name, e.g. 'uniform_G-h25'
-    return f"{p['data']['load_sampling']}-h{max(p['data']['harmonics'])}"
+    # Short default run name, e.g. 'uniform_G-h25-G_L_up'
+    inputs = '_'.join(p['features']['extra_inputs'])
+    return f"{p['data']['load_sampling']}-h{max(p['data']['harmonics'])}-{inputs}"

@@ -66,7 +66,7 @@ def main():
     n_folds = p['cv']['folds']
     d = np.load(args.data)
     H = d['H']
-    X, Y = build_xy(d)
+    X, Y = build_xy(d, p['features']['extra_inputs'])
     # Same split as 3-train_models.py, so the test set is never touched here
     train_idx, test_idx = train_test_split(np.arange(len(X)), test_size=p['split']['test_size'], random_state=seed)
     X, Y = X[train_idx], Y[train_idx]

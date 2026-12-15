@@ -46,7 +46,7 @@ def main():
 
     p = load_params(args.params)
     d = np.load(args.data)
-    X, Y = build_xy(d)
+    X, Y = build_xy(d, p['features']['extra_inputs'])
     idx = np.arange(len(X))
     train_idx, test_idx = train_test_split(idx, test_size=p['split']['test_size'], random_state=p['split']['seed'])
     print(f'{len(X)} scenarios: {len(train_idx)} train, {len(test_idx)} test, '

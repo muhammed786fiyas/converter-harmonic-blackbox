@@ -52,6 +52,7 @@ stages:
       - ../data/processed/dataset.npz
     params:
       - ../params.yaml:
+          - features
           - split
           - cv
           - train.mlp_solver
@@ -70,6 +71,7 @@ stages:
       - ../data/processed/dataset.npz
     params:
       - ../params.yaml:
+          - features
           - split
           - train
     outs:
