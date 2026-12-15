@@ -7,7 +7,15 @@ Generate a dataset with the same settings as Zanoun et al. 2026 (only difference
 ## Completed
 - 2026-12-15: options added on main, defaults reproduce the current dataset: `data.voltage_limits` (iec / en50160, EN 50160 Table 1 for h <= 25) and `data.load_sampling: fixed` with `data.R_L_fixed: 208.3` in `sample_scenario.m`; new params section `features.extra_inputs` (inputs besides Re/Im Vh: G, L_up, P, Q) read by `build_xy` in `utils.py`; P, Q = 1.5 sum_h Re/Im(Vh Ih*) in new `power_pq`; MLflow run label now includes the inputs (e.g. `uniform_G-h25-G_L_up`). Checked: default inputs give exactly the old X; P / (559^2/R_L) mean 1.007, power factor >= 0.92.
 - 2026-12-15: MATLAB 3-scenario trial with defaults (iec, uniform_G) identical to batch_001 (scenario settings and v, i waveforms, max diff 0.0).
-- 2026-12-15: `dvc commit -f export_config generate`, then `dvc exp run` (experiment `gruff-farl`) re-ran the Python stages with the new code: all CV and test metrics identical (MLP_2x64 2.48 %, MLP 7.19 %, DT 31.67 %, RF 22.22 %). This commit becomes tag `v1-midterm` (moved from d1a2290).
+- 2026-12-15: `dvc commit -f export_config generate`, then `dvc exp run` (experiment `gruff-farl`) re-ran the Python stages with the new code: all CV and test metrics identical (MLP_2x64 2.48 %, MLP 7.19 %, DT 31.67 %, RF 22.22 %). Committed as b591f3a and tagged `v1-midterm` (moved from d1a2290).
+- 2026-12-15: at a fixed load, `5-make_plots.py` error-by-load gives nan for the empty load bands (harmless warnings); waveform examples (600 W / 7500 W) pick the nearest scenarios, all near 1.5 kW.
+- 2026-12-15: run 1 on `zanoun-settings` (experiment `alike-snog`): fixed 208.3 ohm, EN 50160, inputs [P, Q, L_up]. Simulation 11.4 min (0.22 s per scenario), 0 failed; I1 2.85-3.35 A; PoC THDv mean 5.08 %, max 8.06 %; truncation floor 4.26 %.
+  - CV RRMSE: LR 14.08, MLP_32 2.46 +- 0.06, MLP_64 1.83, MLP_64x64 1.21 +- 0.04, MLP_128x128 1.21, best DT 25.54 (dNone_l16), best RF 18.56 (n500_dNone_f0.5) %.
+  - Test (600): MLP 1x32 RRMSE 2.41 % (median 1.66), MAPE h>1 6.60 %, phase MAE 3.55 deg, I1 MAPE 0.10 %; MLP_2x64 1.06 % (median 0.63), MAPE h>1 2.98 %, phase 1.60 deg, I1 0.04 %; LR 13.92 %; DT 24.71 %; RF 17.54 %. Paper: NN ~3 %, RF ~10 %, DT ~15 %.
+  - Our 1x32 reproduces the paper's ~3 %, so the 7.2 % on the main dataset comes from the varying load, not the circuit or training. MLP_2x64 halves the 1x32 error. No RC-load run needed.
+  - I1 MAPE 0.10 % (vs 2.82 % on the main dataset) shows the P/Q leakage of I1.
+  - Trees are worse than the paper's (RF 17.5 vs ~10, DT 24.7 vs ~15); they used MATLAB Bayesian tuning, we use our grid with multi-output sklearn trees.
+  - Tree settings kept from main (DT d10_l8 25.77, RF n500_d20_f0.5 18.56 in CV): within one std of this dataset's best, so no change. MLP 128x128 ties 64x64 (1.21 %); 2x64 kept.
 
 ## Key decisions
 - 2026-12-15: asked by the professor (meeting 14 Dec). This comparison is shown only at the start of the slides; all later results show only our model.
@@ -21,8 +29,7 @@ Generate a dataset with the same settings as Zanoun et al. 2026 (only difference
 - 2026-12-15: P and Q in the paper are computed from measured V and I (train and test); P + jQ ~ 1.5 V1 I1*, so they nearly give I1. In their harmonic load flow (OpenDSS, CIGRE LV, bus R11) P and Q come from the load demand instead.
 
 ## Pending
-- Commit on main, move tag `v1-midterm`.
-- Branch `zanoun-settings`: fixed load, EN 50160; run with extra_inputs [P, Q, L_up] (paper) and [L_up]; compare MLP 1x32 vs 2x64.
+- Branch `zanoun-settings`: params set to load_sampling fixed (208.3 ohm), voltage_limits en50160, extra_inputs [P, Q, L_up] (run label `fixed-h25-P_Q_L_up`); run 1 = paper inputs (done), then run 2 with extra_inputs [L_up].
 
 ## Ideas / under consideration
 - Plan agreed 2026-12-15: EN 50160 limits; keep LC + R; two input sets from the same raw data: (a) paper inputs Re/Im Vh + P, Q + L_up, (b) Re/Im Vh + L_up only; also report h > 1 metrics; run on a git branch `zanoun-settings`.

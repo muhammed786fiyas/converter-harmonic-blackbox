@@ -7,10 +7,10 @@ data:
   harmonics: [1, 5, 7, 11, 13, 17, 19, 23, 25]
   v1_peak: 338                      # fundamental phase peak (V), 414 V rms line-to-line
   thd_max: 8                        # THDv limit (%), same for IEC 61000-2-2 and EN 50160
-  voltage_limits: iec               # iec: IEC 61000-2-2 (any h); en50160: EN 50160 Table 1 (h <= 25)
+  voltage_limits: en50160           # iec: IEC 61000-2-2 (any h); en50160: EN 50160 Table 1 (h <= 25)
   R_L_min: 36.75
   R_L_max: 720
-  load_sampling: uniform_G          # uniform_G: uniform in 1/RL; light_heavy: extra light-load scenarios; fixed: R_L_fixed
+  load_sampling: fixed              # uniform_G: uniform in 1/RL; light_heavy: extra light-load scenarios; fixed: R_L_fixed
   R_L_fixed: 208.3                  # fixed only: ohm, 559^2 / 1500 W (Zanoun operating point)
   light_fraction: 0.5               # light_heavy only: share of scenarios drawn from light loads
   light_max_kW: 2                   # light_heavy only: upper load power of the light band
@@ -25,7 +25,7 @@ sim:
   Vc0: 559                          # V, capacitor pre-charge
 
 features:
-  extra_inputs: [G, L_up]           # inputs besides Re/Im Vh: G = 1/R_L, L_up (uH), P and Q (W, var, from V and I)
+  extra_inputs: [P, Q, L_up]        # inputs besides Re/Im Vh: G = 1/R_L, L_up (uH), P and Q (W, var, from V and I)
 
 split:
   test_size: 0.2
