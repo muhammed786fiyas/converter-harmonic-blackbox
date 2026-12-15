@@ -1,4 +1,4 @@
-# Task Log: Comparison at Zanoun settings
+# Task Log 4: Comparison at Zanoun settings
 _Last updated: 2026-12-15_
 
 ## Scope

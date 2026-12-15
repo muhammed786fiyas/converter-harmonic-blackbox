@@ -1,4 +1,4 @@
-# Task Log: DVC pipeline
+# Task Log 1: DVC pipeline
 _Last updated: 2026-12-15_
 
 ## Scope

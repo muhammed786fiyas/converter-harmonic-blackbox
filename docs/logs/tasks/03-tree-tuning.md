@@ -1,4 +1,4 @@
-# Task Log: Tree model tuning
+# Task Log 3: Tree model tuning
 _Last updated: 2026-12-15_
 
 ## Scope
