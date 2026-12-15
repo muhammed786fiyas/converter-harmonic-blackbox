@@ -1,0 +1,793 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- packages ----------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multicol}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[skins]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{siunitx}
+\usepackage{fancyhdr}
+\usepackage[round,authoryear]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+
+\graphicspath{{figures/}}
+\sisetup{detect-all}
+
+% Number figures, tables and equations by section, as in 2.1, 3.4
+\numberwithin{equation}{section}
+\numberwithin{figure}{section}
+\numberwithin{table}{section}
+
+% Running header: section on the left, subsection on the right
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\quad #1}{}}
+\renewcommand{\subsectionmark}[1]{\markright{\thesubsection\quad #1}}
+\fancyhead[L]{\small\leftmark}
+\fancyhead[R]{\small\rightmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+% Boxed definition, like the reference report
+\newtcolorbox{defbox}[1]{colback=gray!6, colframe=gray!45, boxrule=0.5pt, arc=1pt,
+  left=6pt, right=6pt, top=4pt, bottom=4pt, fonttitle=\bfseries, coltitle=black,
+  colbacktitle=gray!6, title={#1}, attach title to upper={\par\smallskip}}
+
+\setlist{itemsep=2pt, topsep=4pt}
+
+\begin{document}
+
+% =====================================================================
+% Title page with abstract
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{1.2cm}
+{\large M.TECH PROJECT REPORT\par}
+\vspace{1.6cm}
+{\LARGE\bfseries Data-Driven Black-Box Modelling of\\[4pt] Converter Harmonics\par}
+\vspace{0.6cm}
+{\large Predicting the current harmonics of a three-phase diode rectifier\\
+from the voltage at its point of connection\par}
+\vspace{1.4cm}
+{\large Muhammed Fiyas\par}
+\vspace{0.2cm}
+{DA25M018\par}
+\vspace{1.0cm}
+{M.Tech, Data Science and Artificial Intelligence\\
+Indian Institute of Technology Madras\par}
+\vspace{1.0cm}
+{Guides: Prof.\ Raghunathan Rengaswamy and Prof.\ Krishna Vasudevan\par}
+\vspace{1.4cm}
+
+\begin{minipage}{0.92\textwidth}
+\small
+\noindent\textbf{Abstract.}
+Devices such as phone chargers, LED drivers and motor drives do not draw a smooth sine-wave
+current from the grid. Their current contains harmonics, which are extra sine waves at 5, 7, 11,
+\dots\ times the grid frequency, and these harmonics distort the voltage seen by everyone else
+on the same feeder. To study this, a utility needs a model that tells how much harmonic current
+a device injects, but the inside of a commercial device is usually unknown. In this project we
+build such a model from data alone, treating the device as a \emph{black box}. We adapt the
+converter-modelling method of \citet{zanoun2026ml}, keeping its inputs, outputs, scenario design
+and metrics, and apply it to our own MATLAB/Simulink model of a three-phase diode bridge with a DC LC filter and a resistive load. We generate 3,000
+random operating points, in which the supply-voltage harmonics (orders 5 to 25) stay within
+IEC~61000-2-2 limits, the grid inductance takes one of three values and the load varies from
+about 0.5 to 8.4~kW. From each run we take the harmonic phasors of the voltage and current at
+the point of connection, and we train four model families to map voltage harmonics and operating
+conditions to current harmonics: linear regression, a multilayer perceptron (MLP), a decision
+tree and a random forest. A two-layer MLP chosen by 5-fold cross-validation predicts the current
+waveform with a mean relative RMS error (RRMSE) of 2.5\% on 600 unseen test scenarios, with
+4.8\% mean magnitude error and 3.2\textdegree\ mean phase error over the harmonic orders 5 to
+25. The other models stay between 22\% and 38\% RRMSE, so the ranking of the reference paper
+(neural network best, then random forest, then decision tree) is also seen here. Most of the
+remaining error comes from light loads below 1~kW, where the current flows in short pulses.
+Finally, using three-phase symmetry and the inverse DFT, we rebuild the currents of all three
+phases from the predicted harmonics of one phase, and they match the simulated currents with
+about 2.2\% RRMSE.
+\end{minipage}
+\end{titlepage}
+
+% =====================================================================
+% Contents
+% =====================================================================
+\pagenumbering{roman}
+\setcounter{page}{1}
+\thispagestyle{plain}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% =====================================================================
+\section{Introduction and Related Work}
+% =====================================================================
+
+\subsection{Harmonics in Distribution Networks}
+
+\begin{defbox}{Harmonic}
+A harmonic is a sine wave whose frequency is a whole-number multiple of the grid frequency. In a
+50~Hz grid, the 5th harmonic is at 250~Hz, the 7th at 350~Hz, and so on. Any repeating waveform,
+however distorted, can be written as the 50~Hz sine (the \emph{fundamental}) plus a set of
+harmonics, each with its own size (magnitude) and timing (phase).
+\end{defbox}
+
+Let us start with a simple situation. A fan connected to the wall socket draws a current that
+looks like the voltage: a smooth sine wave. A phone charger or a variable-speed motor drive
+behaves differently. Inside it, the AC voltage is first turned into DC by a diode rectifier, and
+the diodes let current through only near the peaks of the voltage. So the current comes in short
+pulses instead of a smooth sine. When we break such a pulsed current into sine waves, we find a
+large 50~Hz part and many harmonics on top of it.
+
+One device alone does little harm. But a feeder may supply hundreds of such devices, and their
+harmonic currents flow back through the grid impedance. This creates harmonic voltages that every
+other device on the feeder sees. Harmonics heat transformers and cables, cause extra losses, and
+can excite resonances. The IEC~61000-2-2 standard \citep{iec61000_2_2} therefore sets limits on
+how large each voltage harmonic may be in a public low-voltage network.
+
+To plan a network, a utility runs a \emph{harmonic load flow}: it needs to know, for every device,
+which harmonic currents it injects. The simplest model treats a device as a fixed source of
+harmonic current. This is not accurate, because the current a device draws depends on the voltage
+it is given, including the harmonics already present in that voltage, and on how strong the grid
+is \citep{zanoun2026ml}. A useful model must therefore answer this question: \emph{given the
+voltage at the device terminals and the operating conditions, what current harmonics will the
+device draw?} This is the question of this project.
+
+\subsection{Basic Terms}
+Table~\ref{tab:terms} defines the terms used throughout this report.
+
+\begin{table}[htbp]
+\centering
+\caption{Basic terms.}
+\label{tab:terms}
+\small
+\begin{tabular}{@{}p{3.3cm}p{11.7cm}@{}}
+\toprule
+Term & Meaning \\
+\midrule
+Harmonic order $h$ & The multiple of 50~Hz. $h=1$ is the fundamental; we use $h \in \{1,5,7,11,13,17,19,23,25\}$. \\
+Phasor & One complex number that stores the magnitude and phase of one harmonic: $V_h = |V_h|\,e^{j\varphi_h}$. Its real and imaginary parts are written $\mathrm{Re}$ and $\mathrm{Im}$. \\
+PoC & Point of connection: the terminals where the device meets the grid. We measure voltage and current here. \\
+$Z_\mathrm{up}$ & Upstream (grid) impedance between the ideal source and the PoC, a resistance and an inductance in series. \\
+THD & Total harmonic distortion: the size of all harmonics together, as a percentage of the fundamental. THDv is for the voltage, THDi for the current. \\
+Scenario & One simulation run with one random set of voltage harmonics, one load and one grid inductance. \\
+Black-box model & A model built only from input--output data, without using what is inside the device. \\
+DFT, IDFT & Discrete Fourier transform, which turns a waveform into phasors, and its inverse, which turns phasors back into a waveform. \\
+Light / heavy load & Low / high load power. At light load the current flows in short pulses; at heavy load it flows in wide blocks (Section~\ref{sec:waveforms}). \\
+MAPE, MAE & Mean absolute percentage error of the harmonic magnitudes, and mean absolute error of the harmonic phases in degrees (Section~\ref{sec:metrics}). \\
+RRMSE & Relative root mean square error between the true and the predicted current \emph{waveforms}, in percent. \\
+Truncation floor & The error we get only because we keep 9 harmonic orders and drop the rest. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{How a Three-Phase Diode Bridge Draws Current}
+\label{sec:bridge}
+
+The device we model is a three-phase diode bridge, the front end of most motor drives and many
+chargers. It has six diodes: three on the top rail and three on the bottom rail. The three top
+diodes share the positive rail, so only the diode connected to the \emph{highest} phase voltage
+conducts; the three bottom diodes share the negative rail, so only the diode connected to the
+\emph{lowest} phase voltage conducts. The DC output is therefore
+\begin{equation}
+v_\mathrm{dc}(t) = \max\big(v_r, v_y, v_b\big) - \min\big(v_r, v_y, v_b\big),
+\end{equation}
+which is always the largest line-to-line voltage at that instant. Every 60\textdegree\ either the
+highest or the lowest phase changes, so the output has six bumps per cycle. Averaging the top
+60\textdegree\ of a line-to-line sine gives
+\begin{equation}
+V_\mathrm{dc} = \frac{3\sqrt{2}}{\pi}\,V_\mathrm{LL} \approx 1.35\,V_\mathrm{LL},
+\label{eq:vdc}
+\end{equation}
+which is 559~V for our 414~V line-to-line supply.
+
+Each phase current flows only while that phase is the highest (positive current) or the lowest
+(negative current). In the ideal case, with a perfectly smooth DC current, this gives a block of
+120\textdegree\ in each half-cycle and zero current in between. Such a block contains only the
+harmonic orders
+\begin{equation}
+h = 6k \pm 1, \qquad k = 1, 2, 3, \dots \quad (5, 7, 11, 13, 17, 19, 23, 25, \dots),
+\end{equation}
+which is why we model exactly these orders. Even harmonics are absent because the positive and
+negative halves of the current have the same shape, and orders that are multiples of 3 cannot
+flow in a three-wire connection with no neutral. In a real bridge the DC current is not perfectly
+smooth. With a heavy load the blocks get rounded edges; with a light load the DC current stops
+between the bumps, and each phase current becomes two short pulses per half-cycle. These pulses
+have a much richer harmonic content, which makes light loads the hardest case for a model.
+
+\subsection{White-, Grey- and Black-Box Models}
+Device models are usually grouped by how much of the inside is known \citep{kaufhold2021narx}.
+A \emph{white-box} model is a full circuit model with every component and control loop. It is
+accurate but needs details that manufacturers rarely share, and it is slow to simulate for many
+devices. A \emph{grey-box} model knows the structure but fits its parameters. A \emph{black-box}
+model uses only measured input--output pairs at the terminals. A classic frequency-domain
+black-box model is the frequency coupling matrix (FCM), or coupled Norton model, which links a
+small change in each voltage harmonic to the change it causes in every current harmonic around
+one operating point \citep{yadav2022fcm}. The FCM shows an important fact about
+rectifiers: a voltage harmonic of one order changes the current at \emph{other} orders too
+(frequency coupling), so each current harmonic must be predicted from all voltage harmonics
+together. Machine learning offers a way to learn this mapping over a wide range of operating
+points instead of around one point.
+
+\subsection{Related Work}
+
+\paragraph{Black-box models of converters.}
+\citet{abdelsamad2020hw} identified a Hammerstein--Wiener model of a single-phase voltage source
+converter and a commercial PV inverter, and compared it with a linear transfer function.
+\citet{kaufhold2021narx} trained a NARX neural network in the time domain for a single-phase PV
+inverter from laboratory measurements, and showed that it can follow the change between two
+steady states. \citet{yadav2022fcm} built an FCM of a three-phase variable frequency drive with a
+diode bridge and LC filter, both in simulation and on a commercial drive, and found that the grid
+impedance changes the FCM only a little.
+
+\paragraph{Machine learning for harmonic prediction.}
+\citet{dada2021enhanced} and \citet{dada2022metamodel} trained neural networks, support vector
+regression and decision trees on harmonic phasors of single-phase LED lamps, EV chargers and PV
+inverters, and the second work added the upstream impedance and active power as inputs.
+\citet{zanoun2025lab} built such a model from laboratory measurements of an EV charger, with
+three upstream inductances and random voltage harmonics. \citet{taghvaie2025online} used a temporal convolutional network to
+estimate harmonic magnitudes and phases of a drive system from raw waveforms, and
+\citet{jayathissa2025mtmlp} used a multi-task MLP to predict the magnitudes of the 5th to 13th
+current harmonics of a multi-drive network from the PCC voltage harmonics, the power and the grid
+impedance.
+
+\paragraph{The benchmark paper.}
+Our work follows \citet{zanoun2026ml} most closely. They model a three-phase diode rectifier with
+an RC load (1.5~kW) as a black box, using the real and imaginary parts of the voltage harmonics,
+the active and reactive power and the upstream impedance as inputs, and the real and imaginary
+parts of the current harmonics as outputs. They generate 3,000 scenarios with three upstream
+inductances, compare a neural network, a decision tree and a random forest, and report a mean
+time-domain RRMSE of about 3\% for the neural network, 10\% for the random forest and 15\% for
+the decision tree. They then place the trained model inside a harmonic load flow. In this project
+we repeat their converter-modelling part (their Sections 2.1--2.4) on our own simulated circuit;
+the coupling with the load flow is left out.
+
+\paragraph{What we change.}
+Zanoun et al.\ collect their data from laboratory measurements of a real device; all our
+data come from a Simulink simulation. Our device has an LC filter on the DC side and a resistive load that we vary over a wide range
+(about 0.5 to 8.4~kW) instead of one fixed operating point. Instead of the active and reactive
+power, we give the model the load conductance $1/R_L$ and the upstream inductance directly, which
+are the quantities we set in the simulation. We also reference all phases to the fundamental
+voltage, and we rebuild the currents of all three phases from a model of one phase.
+
+\subsection{Research Questions}
+\begin{enumerate}
+\item \textbf{RQ1.} Can a black-box model predict both the magnitude and the phase of the current
+harmonics of a three-phase diode rectifier from the voltage harmonics at the PoC and the operating
+conditions?
+\item \textbf{RQ2.} Which model family works best, and do we see the same ranking as the reference
+paper?
+\item \textbf{RQ3.} Where do the models fail: at which harmonic orders and at which loads?
+\item \textbf{RQ4.} Can the full three-phase current waveforms be rebuilt from the predicted
+harmonics of one phase?
+\end{enumerate}
+
+% =====================================================================
+\section{Models and Setup}
+% =====================================================================
+
+\begin{table}[htbp]
+\centering
+\caption{Main symbols; others are defined where used.}
+\label{tab:symbols}
+\small
+\begin{tabular}{@{}ll@{\hspace{0.8cm}}ll@{}}
+\toprule
+$h$ & harmonic order & $V_h,\ I_h$ & voltage, current phasors at the PoC \\
+$f_0,\ \omega_0$ & 50~Hz and $2\pi f_0$ & $\theta_1$ & phase of the fundamental voltage $V_1$ \\
+$R_\mathrm{up},\ L_\mathrm{up}$ & upstream R and L & $R_L$ & load resistance \\
+$L_\mathrm{dc},\ C$ & DC-side inductor and capacitor & $P_1$ & fundamental power at the PoC \\
+$\mathbf{x},\ \mathbf{y}$ & model inputs and targets & $N$ & samples in a window \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The Simulink Circuit}
+
+Figure~\ref{fig:schematic} shows the circuit. An ideal three-phase source, built from three
+controlled voltage sources, feeds the bridge through the upstream impedance $Z_\mathrm{up}$. The
+point between $Z_\mathrm{up}$ and the bridge is the PoC, where we measure the three phase voltages
+(to neutral) and the three line currents. On the DC side, an inductor on each rail and a
+capacitor smooth the output, and a resistor $R_L$ is the load. Table~\ref{tab:params} lists the
+values.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{circuit_schematic.png}
+\caption{The circuit. Voltages $v_r, v_y, v_b$ and currents $i_r, i_y, i_b$ are measured at the
+PoC, between the upstream impedance and the diode bridge.}
+\label{fig:schematic}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Circuit parameters.}
+\label{tab:params}
+\small
+\begin{tabular}{@{}p{3.1cm}p{7.6cm}p{4.0cm}@{}}
+\toprule
+Part & Value & Why \\
+\midrule
+Source, fundamental & 338~V peak per phase (239~V rms, 414~V rms line-to-line), 50~Hz & close to the 415~V LV supply \\
+Source, harmonics & orders 5--25 (Section~\ref{sec:scenarios}) & random per scenario \\
+Upstream impedance & $R_\mathrm{up}=\SI{0.25}{\ohm}$, $L_\mathrm{up}\in\{100, 400, 800\}~\si{\micro\henry}$ & same as \citet{zanoun2026ml} \\
+Diode bridge & 6 diodes, on-resistance \SI{1}{\milli\ohm}, forward voltage 0 & ideal diodes \\
+DC inductors & $L_\mathrm{dc} = \SI{1.25}{\milli\henry}$ on each rail & smooth the DC current \\
+DC capacitor & $C = \SI{500}{\micro\farad}$, pre-charged to 559~V & smooth the DC voltage \\
+Load & $R_L$ from \SI{36.75}{\ohm} to \SI{720}{\ohm} & about 0.5 to 8.4~kW \\
+Solver & discrete, time step \SI{10}{\micro\second}, run length 0.3~s & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The capacitor is pre-charged to the average DC voltage of Equation~\eqref{eq:vdc}. If it started
+from zero, the first few cycles would draw a very large charging current, and the circuit would
+need longer to settle. With the pre-charge, every run reaches steady state within 0.04~s
+(Section~\ref{sec:waveforms}). The model was built in MATLAB R2025b with the Specialized Power
+Systems library (Figure~\ref{fig:simulink}). Each phase source is driven by a vector of nine sine
+waves (one per harmonic order) that are added together, so the magnitude and phase of every
+harmonic can be set from a script for each run.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{simulink_model.png}
+\caption{The Simulink model. Left: the sine-wave generators and the three controlled sources.
+Middle: the upstream impedances $Z_r, Z_y, Z_b$ and the voltage and current measurements. Right:
+the diode bridge, the DC inductors, the capacitor and the load.}
+\label{fig:simulink}
+\end{figure}
+
+\subsection{Scenario Generation}
+\label{sec:scenarios}
+
+Each scenario is one simulation run with random settings, drawn as follows.
+
+\begin{itemize}
+\item \textbf{Voltage harmonics.} For each order $h$ from 5 to 25, the magnitude is drawn
+uniformly between 0 and the IEC~61000-2-2 limit for that order (Table~\ref{tab:limits}), and the
+phase uniformly between 0\textdegree\ and 360\textdegree. If the total THDv is above 8\%, the
+draw is repeated. The fundamental is fixed at 338~V and 0\textdegree.
+\item \textbf{Three phases.} Phases Y and B get the same harmonics as phase R, shifted by
+$-120h$\textdegree\ and $-240h$\textdegree, so the supply is always balanced.
+\item \textbf{Load.} The load conductance $1/R_L$ is drawn uniformly, so the load power is spread
+evenly from light to heavy load. (Drawing $R_L$ itself uniformly would put most scenarios at light
+load, because power grows with $1/R_L$.)
+\item \textbf{Grid.} $L_\mathrm{up}$ takes each of its three values in 1,000 scenarios.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Upper limits of the voltage harmonics, in \% of the fundamental (IEC~61000-2-2).}
+\label{tab:limits}
+\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Order $h$ & 5 & 7 & 11 & 13 & 17 & 19 & 23 & 25 \\
+Limit (\%) & 6 & 5 & 3.5 & 3 & 2.0 & 1.76 & 1.41 & 1.27 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This gives 3,000 scenarios in total (random seed 42). A MATLAB script runs them in batches of 100
+and saves each batch, so an interrupted run can continue where it stopped. One scenario takes
+about 0.36~s, and the full set about 18 minutes. All 3,000 runs finished without errors.
+
+\subsection{From Waveforms to Phasors}
+
+\paragraph{Window.} We drop the first 0.1~s of each run and keep 0.1 to 0.3~s, which is exactly 10
+cycles of 50~Hz. We keep every 5th sample (time step \SI{50}{\micro\second}, 400 samples per
+cycle, $N = 4000$ per window).
+
+\paragraph{DFT.} Because the window holds exactly 10 cycles, harmonic $h$ falls exactly on DFT bin
+$10h$, and the peak phasor of a waveform $x[n]$ is
+\begin{equation}
+X_h = \frac{2}{N}\sum_{n=0}^{N-1} x[n]\, e^{-j 2\pi (10h) n / N},
+\qquad x(t) \approx \sum_{h} \mathrm{Re}\!\left(X_h\, e^{j h \omega_0 t}\right).
+\label{eq:dft}
+\end{equation}
+
+\paragraph{Phase reference.} The phase of every harmonic depends on where we start the clock. If
+we start the window a little later, by a time $\tau$, every phasor $X_h$ turns by $h\omega_0\tau$,
+although nothing physical has changed. To remove this, we turn all phasors so that the
+fundamental voltage of phase R at the PoC has zero phase:
+\begin{equation}
+V_h' = V_h\, e^{-j h \theta_1}, \qquad I_h' = I_h\, e^{-j h \theta_1},
+\end{equation}
+where $\theta_1$ is the phase of $V_1$. In simple words, every scenario is described with the
+voltage peak at the same moment, so the same physical situation always gives the same numbers.
+The time-domain metrics are not affected, because a shift of the clock does not change the shape
+of a waveform.
+
+\paragraph{Symmetry.} Since the supply and the circuit are balanced, the harmonics of phases Y and
+B are those of phase R turned by $-120h$\textdegree\ and $-240h$\textdegree. We therefore model
+only phase R and rebuild Y and B from it (Section~\ref{sec:table}).
+
+\subsection{Inputs and Targets}
+
+Following \citet{zanoun2026ml}, we pose a multi-output regression problem
+$f:\mathbf{x}\mapsto\mathbf{y}$ with
+\begin{align}
+\mathbf{x} &= \big[\,\mathrm{Re}(V_h),\ \mathrm{Im}(V_h)\ \text{for the 9 orders},\ 1/R_L,\ L_\mathrm{up}\,\big] && \text{(20 inputs)}, \\
+\mathbf{y} &= \big[\,\mathrm{Re}(I_h),\ \mathrm{Im}(I_h)\ \text{for the 9 orders}\,\big] && \text{(18 targets)},
+\end{align}
+all for phase R and after the phase reference. Three choices are worth explaining.
+\begin{itemize}
+\item \textbf{Real and imaginary parts, not magnitude and phase.} A phase angle jumps from
+359\textdegree\ to 0\textdegree, which a regression model sees as a large error although the two
+angles are almost the same. The real and imaginary parts change smoothly.
+\item \textbf{$1/R_L$ instead of $R_L$.} The load power and the current grow in proportion to
+$1/R_L$, so the inputs relate to the outputs more simply.
+\item \textbf{Standardised inputs and outputs.} Each input and output is scaled to zero mean and
+unit variance using the training set. Without this, the fundamental current, about 100 times
+larger than the 25th harmonic, would dominate the loss.
+\end{itemize}
+
+\subsection{Models}
+\label{sec:models}
+
+We train four model families with scikit-learn, each as one model
+that predicts all 18 targets together.
+\begin{itemize}
+\item \textbf{Linear regression (LR)}, as a baseline that can only learn a linear map.
+\item \textbf{Multilayer perceptron (MLP)} with tanh activation. One hidden layer computes
+\begin{equation}
+\mathbf{a} = \tanh(W_1\mathbf{x} + \mathbf{b}_1), \qquad \hat{\mathbf{y}} = W_2\mathbf{a} + \mathbf{b}_2,
+\end{equation}
+and a second hidden layer repeats the first step. The paper uses one hidden layer of 32 neurons
+(we call it MLP~1$\times$32); we also choose a size by cross-validation (Section~\ref{sec:cv}). The
+weights are fitted with L-BFGS, which worked much better than Adam on this small dataset.
+\item \textbf{Decision tree (DT)}, which splits the input space into boxes and predicts a constant
+in each box.
+\item \textbf{Random forest (RF)} with 200 trees, each trained on a random
+part of the data, whose predictions are averaged.
+\end{itemize}
+The tree models use the default scikit-learn settings; only the MLP size was tuned.
+
+\subsection{Metrics and Evaluation}
+\label{sec:metrics}
+
+We use the three metrics of \citet{zanoun2026ml}. For harmonic order $h$ over $n$ test scenarios,
+the magnitude and phase errors are
+\begin{equation}
+\mathrm{MAPE}_h = \frac{100\%}{n}\sum_{i=1}^{n}\frac{\big||I_{h,i}| - |\hat I_{h,i}|\big|}{|I_{h,i}|},
+\qquad
+\mathrm{MAE}_h = \frac{1}{n}\sum_{i=1}^{n}\big|\varphi_{h,i} - \hat\varphi_{h,i}\big|,
+\label{eq:mape}
+\end{equation}
+where the phase difference is wrapped to $\pm180$\textdegree. Since these metrics give one number
+per order, we also need one number for the whole waveform. We rebuild one cycle of the true and
+the predicted current from their 9 phasors with the inverse DFT (400 points) and compute
+\begin{equation}
+\mathrm{RRMSE} = 100\% \times \frac{\sqrt{\frac{1}{M}\sum_{k=1}^{M}\big(i(t_k) - \hat i(t_k)\big)^2}}{\sqrt{\frac{1}{M}\sum_{k=1}^{M} i(t_k)^2}}.
+\label{eq:rrmse}
+\end{equation}
+In simple words, RRMSE is the size of the waveform error compared with the size of the waveform
+itself. We report its mean over the test scenarios. We also compare the prediction with the full
+simulated current, which contains all harmonic orders. The 9 orders alone reproduce the simulated
+current with 4.2\% RRMSE on average; this is the \emph{truncation floor} that no model of 9 orders
+can go below when compared with the simulated current.
+
+\paragraph{Fair evaluation.} The 3,000 scenarios are split once into 2,400 for training and 600
+for testing (random seed 42). All model choices are made by 5-fold cross-validation on the 2,400
+training scenarios only; the 600 test scenarios are used once, at the end.
+
+% =====================================================================
+\section{Experiments and Results}
+% =====================================================================
+
+\subsection{Waveforms and Data Checks}
+\label{sec:waveforms}
+
+Before training any model, we checked that the data are correct.
+\begin{itemize}
+\item \textbf{Steady state.} The RMS current of each cycle is flat from 0.04~s onwards, even for
+the lightest load and the largest $L_\mathrm{up}$, so dropping the first 0.1~s is safe.
+\item \textbf{Symmetry.} Phase Y rebuilt from phase R by rotating harmonic $h$ by
+$-120h$\textdegree\ differs from the simulated phase Y by only 0.26\% of the fundamental, which
+confirms that one phase is enough.
+\item \textbf{Voltage at the PoC.} The THDv at the PoC is 5.1\% on average and at most 8.9\%. It
+can exceed the 8\% set at the source, because the current harmonics flowing through
+$Z_\mathrm{up}$ add their own voltage drop.
+\item \textbf{Current.} The THDi ranges from 28\% to 179\% (mean 75\%), and the fundamental
+current lags the fundamental voltage by about 9\textdegree\ on average.
+\end{itemize}
+
+Figure~\ref{fig:waveforms} shows the currents at a light and a heavy load. At light load the DC
+current falls to zero between the six bumps of the output voltage, so each phase draws two short
+pulses per half-cycle. At heavy load the DC current never stops, and each phase draws a wide
+block, as in the ideal picture of Section~\ref{sec:bridge}. The two cases have very different
+harmonic spectra, and a single model has to cover both.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{waveforms_light_heavy.png}
+\caption{Simulated phase currents for two cycles. Left: light load (0.60~kW), pulsed current.
+Right: heavy load (7.50~kW), current in wide blocks.}
+\label{fig:waveforms}
+\end{figure}
+
+\subsection{Cross-Validation: Choosing the Model Size}
+\label{sec:cv}
+
+We compared the four families and four MLP sizes with 5-fold cross-validation on the training
+set (Table~\ref{tab:cv}).
+
+\begin{table}[htbp]
+\centering
+\caption{5-fold cross-validation on the 2,400 training scenarios (mean $\pm$ s.d.\ over folds).
+Trainable parameters are counted for linear regression and the MLPs; the tree models have none.}
+\label{tab:cv}
+\small
+\begin{tabular}{@{}lrcc@{}}
+\toprule
+Model & Parameters & RRMSE (\%) & MAPE, $h>1$ (\%) \\
+\midrule
+Linear regression & 378 & $24.0 \pm 0.9$ & $44.6 \pm 1.5$ \\
+MLP 1$\times$32 (paper) & 1,266 & $6.4 \pm 0.2$ & $14.1 \pm 0.8$ \\
+MLP 1$\times$64 & 2,514 & $4.8 \pm 0.1$ & $11.0 \pm 0.5$ \\
+\textbf{MLP 2$\times$64} & \textbf{6,674} & $\mathbf{2.4 \pm 0.1}$ & $\mathbf{5.4 \pm 0.3}$ \\
+MLP 2$\times$128 & 21,522 & $3.1 \pm 0.1$ & $7.0 \pm 0.5$ \\
+Decision tree & -- & $38.2 \pm 0.7$ & $66.4 \pm 2.7$ \\
+Random forest & -- & $22.9 \pm 0.5$ & $43.4 \pm 1.2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{enumerate}
+\item \textbf{The second hidden layer helps most.} Going from one layer of 32 to one layer of 64
+neurons lowers the RRMSE from 6.4\% to 4.8\%, while adding a second layer of 64 lowers it to
+2.4\%.
+\item \textbf{Bigger is not always better.} The 2$\times$128 network, with three times the
+parameters of 2$\times$64, is worse (3.1\%). With 2,400 training scenarios it starts to fit the
+noise of the training folds instead of the general rule.
+\item \textbf{The folds agree.} The spread over the five folds is small for every model, so the
+ranking is not due to one lucky split.
+\end{enumerate}
+We therefore use the MLP 2$\times$64 as our tuned model, and keep the MLP 1$\times$32 of the paper
+for comparison.
+
+\subsection{Test Results}
+
+Table~\ref{tab:test} gives the results on the 600 test scenarios, which no model has seen before.
+
+\begin{table}[htbp]
+\centering
+\caption{Results on the 600 test scenarios. MAPE and phase MAE are averaged over the orders
+$h>1$; RRMSE is against the true 9-order waveform, and in the last column against the full
+simulated current (truncation floor 4.2\%).}
+\label{tab:test}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{RRMSE (\%)} & MAPE (\%) & MAPE (\%) & Phase MAE & RRMSE vs \\
+Model & mean & median & $h>1$ & $h=1$ & $h>1$ (deg) & simulated (\%) \\
+\midrule
+Linear regression & 24.6 & 14.1 & 40.8 & 1.9 & 30.1 & 25.3 \\
+MLP 1$\times$32 (paper) & 7.2 & 3.3 & 13.5 & 2.9 & 9.0 & 9.1 \\
+\textbf{MLP 2$\times$64 (tuned)} & \textbf{2.5} & \textbf{1.1} & \textbf{4.8} & \textbf{1.3} & \textbf{3.2} & \textbf{5.4} \\
+Decision tree & 38.0 & 31.3 & 62.0 & 18.7 & 47.6 & 38.3 \\
+Random forest & 22.4 & 18.4 & 41.8 & 9.3 & 31.2 & 22.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{The tuned MLP is clearly best.} Its mean RRMSE is 2.5\%, and half of the test
+scenarios have less than 1.1\%. This is about three times lower than the paper-sized MLP (7.2\%)
+and about nine times lower than the random forest (22.4\%). Compared with the full simulated
+current instead of the 9-harmonic version, its error is 5.4\%. Even a perfect model would score
+4.2\% here, because we keep only 9 harmonics. So most of this 5.4\% comes from leaving out the
+higher harmonics, not from the model.
+\item \textbf{The test results match cross-validation} (2.4\% in Table~\ref{tab:cv} against 2.5\%
+here), so the model was not chosen by luck.
+\item \textbf{Same ranking as the reference paper.} Neural network first, then random forest, then
+decision tree. The gaps are larger than in the paper (3, 10 and 15\%), most likely because our
+load varies over a wide range while the paper uses one fixed load, and because the paper tuned all
+models with Bayesian optimisation while our tree models use default settings.
+\item \textbf{Linear regression gets the fundamental right} (1.9\% MAPE at $h=1$) but not the
+harmonics, which shows that the voltage-to-current map of the rectifier is strongly nonlinear.
+\end{itemize}
+
+\subsection{Error by Harmonic Order}
+
+Figure~\ref{fig:order} shows the magnitude and phase errors for each order. For every model the
+error grows with the order. The higher harmonics are small (often below 2\% of the fundamental),
+so a small absolute error becomes a large percentage. For the tuned MLP the magnitude error goes
+from 2.0\% at the 5th to 9.3\% at the 25th harmonic, and the phase error from 1.1\textdegree\ to
+6.4\textdegree. For comparison, Figure~6 of \citet{zanoun2026ml} shows, for their neural network on
+laboratory data, magnitude errors of roughly 1--9\% and phase errors of roughly 4--8\textdegree\
+over the same orders. Our numbers are of the same size, but they come from simulation, which has
+no measurement noise, so this is not a like-for-like comparison.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{error_vs_order.png}
+\caption{Error per harmonic order on the test set. Left: MAPE of the magnitude. Right: MAE of the
+phase.}
+\label{fig:order}
+\end{figure}
+
+\subsection{Error by Load}
+
+The mean RRMSE hides a clear pattern: the error depends strongly on the load
+(Figure~\ref{fig:load}). Below 1~kW the tuned MLP has 12.5\% RRMSE; above 4~kW only 0.9\%. The
+paper-sized MLP shows the same pattern at a higher level (39.0\% against 2.5\%).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{rrmse_by_load.png}
+\caption{Mean RRMSE in four bands of the fundamental load power at the PoC (test set; $n$ is the
+number of test scenarios in each band).}
+\label{fig:load}
+\end{figure}
+
+\begin{enumerate}
+\item \textbf{Light loads are the hard case.} At light load the current flows in short pulses
+(Figure~\ref{fig:waveforms}), and a small change in when a pulse starts or ends changes many
+harmonics at once.
+\item \textbf{The RRMSE is relative.} At light load the current itself is small (a few amperes
+peak, against more than 20~A at heavy load), so the same absolute error is a larger percentage.
+\item \textbf{There are few light-load examples.} Only 38 of the 600 test scenarios are below
+1~kW, because the uniform draw in $1/R_L$ spreads the scenarios evenly in power from 0.5 to
+8.4~kW. More light-load scenarios would likely help (Section~\ref{sec:conclusion}).
+\end{enumerate}
+
+\subsection{Examples: Spectra and Waveforms}
+
+Figure~\ref{fig:spectra} compares the predicted and true spectra for three test scenarios at
+light, medium and heavy load. The tuned MLP (pink) follows the true bars (black) closely at all
+three loads. The random forest and the decision tree are visibly off, mostly at light and medium
+load, where the spectrum changes quickly with the operating point.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{spectrum_samples.png}
+\caption{Harmonic magnitudes (\% of the fundamental) of three test scenarios, chosen at the
+10th, 50th and 90th percentile of the load power.}
+\label{fig:spectra}
+\end{figure}
+
+Figure~\ref{fig:overlay} shows a waveform rebuilt from the predicted phasors with the inverse DFT,
+together with the true 9-order waveform and the simulated current. The prediction and the true
+9-order waveform lie on top of each other; the small ripples near zero, which the simulated
+current does not have, come from keeping only 9 orders.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{time_overlay_MLP_2x64.png}
+\caption{Phase-R current of a medium-load test scenario: simulated (grey), true 9-order waveform
+(black) and MLP 2$\times$64 prediction (pink, dashed), all rebuilt over two cycles.}
+\label{fig:overlay}
+\end{figure}
+
+\subsection{Rebuilding the Three-Phase Currents}
+\label{sec:table}
+
+The final output of the pipeline is a table of the three phase currents over time, as a
+utility tool would use it. The model predicts the 9 phasors of phase R. We turn them back to the
+simulation's own time frame (undoing the phase reference), obtain phases Y and B by rotating
+harmonic $h$ by $-120h$\textdegree\ and $-240h$\textdegree, and evaluate the inverse DFT every
+0.1~ms over one cycle (200 rows). Table~\ref{tab:threephase} shows part of the result for one test
+scenario (5.4~kW, $L_\mathrm{up}=\SI{100}{\micro\henry}$), next to the simulated currents.
+
+\begin{table}[htbp]
+\centering
+\caption{Part of the rebuilt three-phase current table (A) for one test scenario, against the
+simulated currents. Full table: 200 rows, one cycle.}
+\label{tab:threephase}
+\small
+\begin{tabular}{@{}r rrr rrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Predicted (MLP 2$\times$64)} & \multicolumn{3}{c}{Simulated} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+$t$ (ms) & $i_r$ & $i_y$ & $i_b$ & $i_r$ & $i_y$ & $i_b$ \\
+\midrule
+0.0 & 0.07 & $-13.12$ & 13.05 & 0.00 & $-13.27$ & 13.27 \\
+1.0 & $-0.05$ & $-19.92$ & 19.96 & 0.00 & $-19.55$ & 19.54 \\
+2.0 & 0.17 & $-0.01$ & $-0.16$ & 0.04 & $-0.04$ & 0.00 \\
+3.0 & 6.49 & $-6.57$ & 0.08 & 6.72 & $-6.72$ & 0.00 \\
+4.0 & 23.82 & $-23.76$ & $-0.06$ & 23.65 & $-23.65$ & 0.00 \\
+5.0 & 0.85 & $-0.85$ & 0.00 & 0.01 & 0.00 & 0.00 \\
+6.0 & 2.08 & 0.08 & $-2.16$ & 2.51 & 0.00 & $-2.51$ \\
+7.0 & 19.72 & $-0.06$ & $-19.65$ & 19.59 & 0.00 & $-19.59$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Over the whole cycle the rebuilt currents match the simulated ones with 2.2\% RRMSE in each phase.
+This comparison is against the raw simulated currents, so it includes both the model error and the
+effect of keeping only 9 orders (for example the small non-zero values at $t = 2$ and 5~ms, where
+the true current is zero).
+
+\subsection{Lessons Learned Along the Way}
+
+Some steps did not work the first time, and each was fixed by a check:
+\begin{itemize}
+\item \textbf{Bigger models.} A larger MLP looked like an easy gain but was worse in
+cross-validation (Table~\ref{tab:cv}); the size had to be chosen on held-out folds, not by
+intuition.
+\item \textbf{Optimiser.} With the Adam optimiser the MLP stopped improving early (on the first
+400 runs, about 18\% RRMSE). L-BFGS reached about 10\% on the same data, and we used it from then on.
+\item \textbf{Phase reference.} Without referencing every phasor to the fundamental voltage, the
+same physical case gives different phasors depending on where the window starts, and the models
+cannot learn a clean map.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion, Limitations and Next Steps}
+\label{sec:conclusion}
+% =====================================================================
+
+In one line: a small neural network learns, from simulated data alone, how a three-phase diode
+rectifier turns the voltage at its terminals into harmonic currents, with about 2.5\% waveform
+error, and most of the remaining error sits at light loads.
+
+\textbf{RQ1.} Yes. The tuned MLP 2$\times$64 predicts both the magnitude and the phase of all
+nine orders, with 4.8\% mean magnitude error and 3.2\textdegree\ mean phase error for $h>1$,
+and 2.5\% mean RRMSE on the rebuilt waveform.
+
+\textbf{RQ2.} The MLP is clearly the best family, followed by the random forest and the decision
+tree, which is the same ranking as in \citet{zanoun2026ml}. Linear regression cannot capture the
+nonlinear map. A second hidden layer helps much more than a wider single layer, and a much larger
+network overfits.
+
+\textbf{RQ3.} The error grows with the harmonic order, because the higher harmonics are small, and
+it is largest at light loads below 1~kW, where the current flows in short pulses (12.5\% RRMSE,
+against 0.9\% above 4~kW).
+
+\textbf{RQ4.} Yes. Using three-phase symmetry and the inverse DFT, the predicted phasors of one
+phase give the currents of all three phases, which match the simulated currents with about
+2.2\% RRMSE.
+
+\paragraph{Limitations.}
+\begin{itemize}
+\item All data come from simulation with ideal diodes and no measurement noise; the model has not
+been tested on a real device.
+\item The supply is always balanced, there is only one converter topology, and the harmonic
+orders are fixed to nine. The model cannot predict an order it was not trained on.
+\item Only the MLP size was tuned; the decision tree and the random forest use default settings,
+so their results are a lower bound on what they can do.
+\item The test set comes from the same distribution as the training set, so we have not yet
+measured how the model behaves outside the trained range.
+\end{itemize}
+
+\paragraph{Next steps.}
+\begin{enumerate}
+\item \textbf{More light-load data}, for example by drawing more scenarios below 1~kW, or by giving
+the model more weight on them. This is where the current flows in short pulses and the error is
+highest.
+\item \textbf{Higher harmonic orders.} Extend the voltage and current harmonics to the 40th--50th
+order, keeping only the orders $6k \pm 1$ (17 orders up to the 49th instead of 9). This also
+lowers the error that comes from dropping the higher harmonics.
+\item \textbf{Held-out grid inductance.} Train on two values of $L_\mathrm{up}$ and test on the
+third, to check how the model behaves for a grid it has not seen.
+\item \textbf{Other converters and real data.} Apply the same pipeline to a converter with an
+active front end, and to measured data, and compare the learned model with an FCM of the same
+device \citep{yadav2022fcm}.
+\item \textbf{Tune the tree models} (and the MLP further) with random or Bayesian search, as in
+the reference paper, for a fair comparison.
+\end{enumerate}
+
+% =====================================================================
+\section*{Bibliography}
+\addcontentsline{toc}{section}{Bibliography}
+\renewcommand{\bibsection}{}
+\small
+\setlength{\bibsep}{3pt}
+\begin{multicols}{2}
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{multicols}
+\markboth{Bibliography}{}
+
+\end{document}
