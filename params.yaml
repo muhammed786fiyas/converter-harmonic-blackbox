@@ -25,7 +25,7 @@ sim:
   Vc0: 559                          # V, capacitor pre-charge
 
 features:
-  extra_inputs: [P, Q, L_up]        # inputs besides Re/Im Vh: G = 1/R_L, L_up (uH), P and Q (W, var, from V and I)
+  extra_inputs: [L_up]              # inputs besides Re/Im Vh: G = 1/R_L, L_up (uH), P and Q (W, var, from V and I)
 
 split:
   test_size: 0.2

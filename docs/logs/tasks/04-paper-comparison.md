@@ -16,6 +16,12 @@ Generate a dataset with the same settings as Zanoun et al. 2026 (only difference
   - I1 MAPE 0.10 % (vs 2.82 % on the main dataset) shows the P/Q leakage of I1.
   - Trees are worse than the paper's (RF 17.5 vs ~10, DT 24.7 vs ~15); they used MATLAB Bayesian tuning, we use our grid with multi-output sklearn trees.
   - Tree settings kept from main (DT d10_l8 25.77, RF n500_d20_f0.5 18.56 in CV): within one std of this dataset's best, so no change. MLP 128x128 ties 64x64 (1.21 %); 2x64 kept.
+- 2026-12-15: run 2 on `zanoun-settings` (experiment `prest-curn`, `dvc exp run -S "features.extra_inputs=[L_up]"`): same data, inputs Re/Im Vh + L_up only (19 inputs).
+  - CV RRMSE: LR 20.49, MLP_32 5.11 +- 0.11, MLP_64 4.12, MLP_64x64 2.03 +- 0.06 (best), MLP_128x128 2.38, best DT 31.24 (dNone_l16), best RF 23.32 (n500_dNone_f1.0) %.
+  - Test (600): MLP 1x32 RRMSE 4.74 % (median 3.57), MAPE h>1 11.30 %, phase MAE 6.68 deg, I1 MAPE 0.18 %; MLP_2x64 1.71 % (median 1.05), MAPE h>1 3.93 %, phase 2.34 deg, I1 0.08 %; LR 20.51 %; DT 29.95 %; RF 22.81 %.
+  - Run 1 vs run 2 (test RRMSE): 1x32 2.41 -> 4.74 %, 2x64 1.06 -> 1.71 %. Removing P, Q doubles the 1x32 error; 2x64 is hurt much less.
+  - At a fixed load I1 is nearly constant (2.85-3.35 A), so I1 is easy even without P, Q (MAPE 0.18 %). The P, Q gain is mostly in the harmonics (1x32 MAPE h>1 6.60 -> 11.30 %): P and Q are sums over all orders of Re/Im(Vh Ih*), so they also carry harmonic-current information, and Q carries the fundamental phase, which is tied to the conduction pattern.
+  - 2x64 vs 1x32: 2.3x lower RRMSE with paper inputs, 2.8x lower without P, Q. The claim holds in both setups and is stronger without the current-derived inputs.
 
 ## Key decisions
 - 2026-12-15: asked by the professor (meeting 14 Dec). This comparison is shown only at the start of the slides; all later results show only our model.
@@ -29,7 +35,8 @@ Generate a dataset with the same settings as Zanoun et al. 2026 (only difference
 - 2026-12-15: P and Q in the paper are computed from measured V and I (train and test); P + jQ ~ 1.5 V1 I1*, so they nearly give I1. In their harmonic load flow (OpenDSS, CIGRE LV, bus R11) P and Q come from the load demand instead.
 
 ## Pending
-- Branch `zanoun-settings`: params set to load_sampling fixed (208.3 ohm), voltage_limits en50160, extra_inputs [P, Q, L_up] (run label `fixed-h25-P_Q_L_up`); run 1 = paper inputs (done), then run 2 with extra_inputs [L_up].
+- Branch `zanoun-settings`: params set to load_sampling fixed (208.3 ohm), voltage_limits en50160, extra_inputs [P, Q, L_up] (run label `fixed-h25-P_Q_L_up`); run 1 = paper inputs, run 2 = extra_inputs [L_up]; both done.
+- Commit run 2 on the branch; comparison table for the slides (Stage 4).
 
 ## Ideas / under consideration
 - Plan agreed 2026-12-15: EN 50160 limits; keep LC + R; two input sets from the same raw data: (a) paper inputs Re/Im Vh + P, Q + L_up, (b) Re/Im Vh + L_up only; also report h > 1 metrics; run on a git branch `zanoun-settings`.

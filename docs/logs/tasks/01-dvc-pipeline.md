@@ -38,6 +38,7 @@ Version the data, models and pipeline with DVC so dataset variants (load samplin
 - `matlab -batch` is on PATH via the MATLAB installer (R2025b); `wdir: matlab` lets MATLAB find the .m files and the model.
 - MATLAB IEC 61000-2-2 limit formula 2.27(17/h) - 0.27 is valid up to h = 49.
 - 2026-12-15: an old `trial.mat` (3-scenario MATLAB check) had been committed inside `data/raw` (31 files). A new trial overwrites it and deleting it changes the `data/raw` hash, so build_dataset re-runs (dataset unchanged, Python ignores trial.mat). `data/raw` now has the 30 batch files only. Delete trial.mat after every MATLAB check.
+- 2026-12-15: `dvc exp run -S key=value` rewrites the whole params.yaml in block style (lists one item per line, null as empty `- `); values stay the same but the file becomes hard to read. Edit params.yaml by hand and run plain `dvc exp run` instead. DVC compares values, so restoring the original layout keeps `dvc status` clean.
 
 ## Pending
 - Update README with the pipeline commands (dvc repro, dvc exp run -S, dvc metrics diff).
