@@ -22,6 +22,8 @@ Log every cross-validation and test-evaluation run (settings, metrics, result fi
 ## Data notes & gotchas
 - Use plain `dvc exp run` (workspace). `dvc exp run --temp` or `--queue` runs in a temporary copy, and the MLflow runs would be written there and lost.
 - Open the UI from the repo root: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
+- 2026-12-15: MLflow 3.18 opens in GenAI mode; switch to Model training to see the runs. Per-model metrics are in the child runs: expand the parent run (+) in the Runs table. The parent test run only holds the truncation floor and the CSV/JSON artifacts.
+- 2026-12-15: run names include the inputs since Stage 2, e.g. `cv-uniform_G-h25-G_L_up`, `test-fixed-h25-P_Q_L_up`.
 
 ## Pending
 

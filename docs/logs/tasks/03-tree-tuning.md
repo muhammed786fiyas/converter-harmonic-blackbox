@@ -12,6 +12,8 @@ Tune the decision tree and random forest with the same 5-fold CV as the MLPs, lo
 - 2026-12-15: full `dvc exp run` (experiment `ferny-quay`): CV with real MLPs gives the same best settings; MLP CV unchanged (MLP_64x64 2.44 %). Test RRMSE: DT 37.99 -> 31.67 % (median 26.52), RF 22.38 -> 22.22 % (median 17.93); LR and MLPs unchanged (MLP_2x64 2.48 %). MLflow runs 81636d51 (cross-validation) and 41cf06d1 (test-evaluation).
 - 2026-12-15: re-run with `mlp_max_fun: 50000` (experiment `blowy-ghat`): no ConvergenceWarnings; MLP 1x32 CV 6.40 -> 6.36 %, test RRMSE 7.21 -> 7.19 % (MAPE h>1 13.50 %, phase MAE 8.97 deg); MLP_2x64 unchanged (2.48 %). So the gap to the paper's ~3 % is not a convergence issue. MLflow runs 7c84eaf9 (cross-validation), f2cb81fd (test-evaluation).
 
+- 2026-12-15: committed and pushed (d1a2290, dvc pushed); tag `v1-midterm` later moved to b591f3a (same results, Stage 2 options added). Task done.
+
 ## Key decisions
 - 2026-12-15: agreed as Stage 1 (after logs + MLflow), to be done in a new chat.
 - 2026-12-15: grid search lives in the existing CV stage (no new script); selection by lowest mean CV RRMSE; best settings copied into params.yaml by hand, like `tuned_layers`, so train does not depend on CV output.
@@ -25,6 +27,6 @@ Tune the decision tree and random forest with the same 5-fold CV as the MLPs, lo
 - Trees have no trainable parameters, so Table 3.1 in the report lists parameters only for LR and MLPs.
 
 ## Pending
-- Commit and push (git + dvc), tag `v1-midterm`.
+- None.
 
 ## Ideas / under consideration
