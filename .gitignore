@@ -1,0 +1,29 @@
+# data and models (moving to DVC later)
+data/raw/
+data/processed/
+results/models/
+
+# large or binary outputs
+*.mp4
+SIMULINK/*.mat
+*.slx.original
+
+# MATLAB / Simulink build files
+slprj/
+*.slxc
+*.asv
+
+# Python
+__pycache__/
+*.pyc
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
