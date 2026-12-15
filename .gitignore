@@ -1,6 +1,10 @@
 # data and models are tracked by DVC (see dvc.yaml); config.json is written from params.yaml
 data/config.json
 
+# MLflow run store (local)
+mlflow.db
+mlruns/
+
 # large or binary outputs
 *.mp4
 SIMULINK/*.mat

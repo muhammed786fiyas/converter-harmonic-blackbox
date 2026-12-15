@@ -3,6 +3,7 @@ import argparse
 import os
 import time
 
+import mlflow
 import numpy as np
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import KFold, train_test_split
@@ -11,11 +12,13 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.ensemble import RandomForestRegressor
 
+from tracking import flatten, log_settings, run_label, start_experiment
 from utils import F0, PARAMS_FILE, build_xy, load_params, phasors_to_time, rrmse, to_complex
 
 DATA_FILE = '../data/processed/dataset.npz'
 OUT_FILE = '../results/tables/cv_results.csv'
 N_PER_PERIOD = 400
+EXPERIMENT = 'cross-validation'
 
 
 def make_candidates(p):
@@ -49,6 +52,7 @@ def main():
     parser.add_argument('--data', default=DATA_FILE)
     parser.add_argument('--out', default=OUT_FILE)
     parser.add_argument('--params', default=PARAMS_FILE)
+    parser.add_argument('--run_name', default=None, help='MLflow run name (default from params.yaml)')
     args = parser.parse_args()
 
     p = load_params(args.params)
@@ -63,6 +67,13 @@ def main():
     t = np.arange(N_PER_PERIOD) / (N_PER_PERIOD * F0)
     folds = list(KFold(n_splits=n_folds, shuffle=True, random_state=seed).split(X))
     print(f'{len(X)} training scenarios, {n_folds} folds, test set of {len(test_idx)} left untouched')
+
+    run_name = args.run_name
+    if run_name is None:
+        run_name = 'cv-' + run_label(p)
+    start_experiment(EXPERIMENT)
+    parent = mlflow.start_run(run_name=run_name)
+    log_settings(p)
 
     rows = []
     print('=== Cross-validation ===')
@@ -80,6 +91,16 @@ def main():
         print(f'{name}: RRMSE {rr_arr.mean():.2f} +- {rr_arr.std():.2f} %, '
               f'MAPE h>1 {mape_arr.mean():.2f} +- {mape_arr.std():.2f} %, {time.time() - t0:.0f} s')
 
+        # One child run per candidate, with its full sklearn settings
+        with mlflow.start_run(run_name=name, nested=True):
+            mlflow.log_param('model', name)
+            log_settings(p)
+            mlflow.log_params(flatten(model.get_params(), 'model.'))
+            mlflow.log_metrics({'cv_rrmse_mean_pct': rr_arr.mean(), 'cv_rrmse_std_pct': rr_arr.std(),
+                                'cv_mape_h_gt1_mean_pct': mape_arr.mean(),
+                                'cv_mape_h_gt1_std_pct': mape_arr.std(),
+                                'seconds': time.time() - t0})
+
     best = None
     for r in rows:
         if r[0].startswith('MLP') and (best is None or r[1] < best[1]):
@@ -93,6 +114,11 @@ def main():
         for r in rows:
             f.write(f'{r[0]},{r[1]:.3f},{r[2]:.3f},{r[3]:.3f},{r[4]:.3f}\n')
     print(f'Saved {args.out}')
+
+    mlflow.log_artifact(args.out)
+    mlflow.set_tag('best_mlp', best[0])
+    mlflow.end_run()
+    print(f'Logged MLflow run {parent.info.run_id} in experiment {EXPERIMENT}')
 
 
 if __name__ == '__main__':

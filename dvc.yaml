@@ -48,6 +48,7 @@ stages:
     deps:
       - 2-cross_validate.py
       - utils.py
+      - tracking.py
       - ../data/processed/dataset.npz
     params:
       - ../params.yaml:
@@ -80,6 +81,7 @@ stages:
     deps:
       - 4-evaluate.py
       - utils.py
+      - tracking.py
       - ../data/processed/dataset.npz
       - ../results/models
     outs:
