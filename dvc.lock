@@ -117,8 +117,8 @@ stages:
       size: 147161004
     - path: 2-cross_validate.py
       hash: md5
-      md5: 8cfa808fc5aec57e9a77e5e533a88fff
-      size: 5252
+      md5: c378aae42f096270442293b0f02ef0e9
+      size: 6522
     - path: tracking.py
       hash: md5
       md5: 400d2c32ad7d1652f308dba9b7438313
@@ -138,17 +138,45 @@ stages:
             - 64
           - - 128
             - 128
+          dt_grid:
+            max_depth:
+            - 
+            - 5
+            - 10
+            - 15
+            - 20
+            - 30
+            min_samples_leaf:
+            - 1
+            - 2
+            - 4
+            - 8
+            - 16
+          rf_grid:
+            n_estimators:
+            - 100
+            - 200
+            - 500
+            max_depth:
+            - 
+            - 10
+            - 20
+            - 30
+            max_features:
+            - 1.0
+            - 0.5
+            - 0.33
+            - sqrt
         split:
           test_size: 0.2
           seed: 42
         train.mlp_max_iter: 20000
         train.mlp_solver: lbfgs
-        train.rf_trees: 200
     outs:
     - path: ../results/tables/cv_results.csv
       hash: md5
-      md5: e43f2b2ad70668bafd68214aceaa98a6
-      size: 303
+      md5: 4f467c1dc4c8e02579f4df00163a2a9d
+      size: 3524
   train:
     cmd: python 3-train_models.py
     deps:
@@ -158,8 +186,8 @@ stages:
       size: 147161004
     - path: 3-train_models.py
       hash: md5
-      md5: 1f89fe51cf8d2408535efd3538c37707
-      size: 3324
+      md5: 5cabb29c61789f08c918e971ab2dd97e
+      size: 3641
     - path: utils.py
       hash: md5
       md5: 5c5d8070f0ccd8dc651ce58333c0e471
@@ -177,12 +205,18 @@ stages:
           tuned_layers:
           - 64
           - 64
-          rf_trees: 200
+          dt:
+            max_depth: 10
+            min_samples_leaf: 8
+          rf:
+            n_estimators: 500
+            max_depth: 20
+            max_features: 0.5
     outs:
     - path: ../results/models
       hash: md5
-      md5: 32aa7b70c382308a63f8996052273817.dir
-      size: 127899324
+      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      size: 316187499
       nfiles: 6
   evaluate:
     cmd: python 4-evaluate.py
@@ -193,8 +227,8 @@ stages:
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: 32aa7b70c382308a63f8996052273817.dir
-      size: 127899324
+      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      size: 316187499
       nfiles: 6
     - path: 4-evaluate.py
       hash: md5
@@ -211,15 +245,15 @@ stages:
     outs:
     - path: ../results/metrics.json
       hash: md5
-      md5: 141388dd269132378923cd2fa5fdfe35
-      size: 777
+      md5: 34fd8333fea4c38b7a4c50751515708d
+      size: 778
     - path: ../results/tables/metrics_per_harmonic.csv
       hash: md5
-      md5: e27c8dad6e29c3a27eeb12a27ce139e1
-      size: 1315
+      md5: b502180f63ffd04e3901cdc5b31386a2
+      size: 1316
     - path: ../results/tables/metrics_summary.csv
       hash: md5
-      md5: e62152b89149fca3d605d26feba8e38e
+      md5: 8ab3fd6aad566bb1a41754e8692dfcd8
       size: 397
   plots:
     cmd: python 5-make_plots.py
@@ -230,8 +264,8 @@ stages:
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: 32aa7b70c382308a63f8996052273817.dir
-      size: 127899324
+      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      size: 316187499
       nfiles: 6
     - path: 5-make_plots.py
       hash: md5
@@ -249,8 +283,8 @@ stages:
     outs:
     - path: ../results/figures
       hash: md5
-      md5: 22660cabf155df9e904eb048d6540c1b.dir
-      size: 696048
+      md5: 0d2a4783ac6029f6aa6f86855223f76a.dir
+      size: 695371
       nfiles: 5
   current_table:
     cmd: python 6-make_current_table.py
@@ -261,8 +295,8 @@ stages:
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: 32aa7b70c382308a63f8996052273817.dir
-      size: 127899324
+      md5: f636804a9f9375313cf5f9e7dbdb69c1.dir
+      size: 316187499
       nfiles: 6
     - path: 6-make_current_table.py
       hash: md5

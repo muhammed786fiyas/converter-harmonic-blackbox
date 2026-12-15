@@ -19,15 +19,15 @@
     "phase_mae_h_gt1_deg": 3.229
   },
   "DT": {
-    "rrmse_mean_pct": 37.993,
-    "rrmse_median_pct": 31.342,
-    "mape_h_gt1_pct": 61.971,
-    "phase_mae_h_gt1_deg": 47.606
+    "rrmse_mean_pct": 31.674,
+    "rrmse_median_pct": 26.516,
+    "mape_h_gt1_pct": 49.366,
+    "phase_mae_h_gt1_deg": 41.726
   },
   "RF": {
-    "rrmse_mean_pct": 22.384,
-    "rrmse_median_pct": 18.362,
-    "mape_h_gt1_pct": 41.785,
-    "phase_mae_h_gt1_deg": 31.24
+    "rrmse_mean_pct": 22.219,
+    "rrmse_median_pct": 17.925,
+    "mape_h_gt1_pct": 42.493,
+    "phase_mae_h_gt1_deg": 30.949
   }
 }

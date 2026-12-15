@@ -9,6 +9,7 @@ Log every cross-validation and test-evaluation run (settings, metrics, result fi
 - 2026-12-15: `2-cross_validate.py` logs to experiment `cross-validation`: parent run `cv-<label>` with params.yaml and cv_results.csv; one child run per candidate with its sklearn settings (`model.*`) and cv_rrmse / cv_mape mean and std, seconds.
 - 2026-12-15: `4-evaluate.py` logs to experiment `test-evaluation`: parent run `test-<label>` with truncation floor and the metrics files; one child run per model with sklearn settings and rrmse mean/median, rrmse vs measured, MAPE h>1, MAPE h=1, phase MAE.
 - 2026-12-15: tested in the workspace (MLflow 3.18.1): runs, params and artifacts stored correctly; metrics unchanged.
+- 2026-12-15: MLflow installed on Windows; `dvc repro evaluate` logged the baseline test run; UI checked and working.
 - 2026-12-15: `tracking.py` added as a dependency of the cross_validate and evaluate stages; `mlflow` added to requirements.txt; `mlflow.db` and `mlruns/` git-ignored.
 
 ## Key decisions
@@ -23,6 +24,5 @@ Log every cross-validation and test-evaluation run (settings, metrics, result fi
 - Open the UI from the repo root: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 ## Pending
-- User: `pip install mlflow`, run `dvc repro evaluate` to log the baseline, `dvc commit cross_validate -f` (CV code changed only by logging).
 
 ## Ideas / under consideration

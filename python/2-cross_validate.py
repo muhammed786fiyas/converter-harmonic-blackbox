@@ -1,12 +1,13 @@
-"""5-fold cross-validation on the training set to compare models and pick the MLP size."""
+"""5-fold cross-validation on the training set: compare models, pick the MLP size and tune DT and RF."""
 import argparse
 import os
 import time
 
 import mlflow
 import numpy as np
+from sklearn.base import clone
 from sklearn.linear_model import LinearRegression
-from sklearn.model_selection import KFold, train_test_split
+from sklearn.model_selection import KFold, ParameterGrid, train_test_split
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
@@ -22,16 +23,21 @@ EXPERIMENT = 'cross-validation'
 
 
 def make_candidates(p):
-    # The split seed also seeds the models, as before
+    # Returns {name: (family, model, grid settings)}. The split seed also seeds the models, as before
     seed = p['split']['seed']
     tr = p['train']
-    models = {'LR': LinearRegression()}
+    models = {'LR': ('LR', LinearRegression(), {})}
     for sizes in p['cv']['mlp_sizes']:
         name = 'MLP_' + 'x'.join(str(s) for s in sizes)
-        models[name] = MLPRegressor(hidden_layer_sizes=tuple(sizes), activation='tanh', solver=tr['mlp_solver'],
-                                    max_iter=tr['mlp_max_iter'], random_state=seed)
-    models['DT'] = DecisionTreeRegressor(random_state=seed)
-    models['RF'] = RandomForestRegressor(n_estimators=tr['rf_trees'], random_state=seed, n_jobs=-1)
+        mlp = MLPRegressor(hidden_layer_sizes=tuple(sizes), activation='tanh', solver=tr['mlp_solver'],
+                           max_iter=tr['mlp_max_iter'], random_state=seed)
+        models[name] = ('MLP', mlp, {})
+    for s in ParameterGrid(p['cv']['dt_grid']):
+        name = f"DT_d{s['max_depth']}_l{s['min_samples_leaf']}"
+        models[name] = ('DT', DecisionTreeRegressor(random_state=seed, **s), s)
+    for s in ParameterGrid(p['cv']['rf_grid']):
+        name = f"RF_n{s['n_estimators']}_d{s['max_depth']}_f{s['max_features']}"
+        models[name] = ('RF', RandomForestRegressor(random_state=seed, n_jobs=-1, **s), s)
     return models
 
 
@@ -77,23 +83,27 @@ def main():
 
     rows = []
     print('=== Cross-validation ===')
-    for name, model in make_candidates(p).items():
+    candidates = make_candidates(p)
+    print(f'{len(candidates)} candidates')
+    for name, (family, model, settings) in candidates.items():
         t0 = time.time()
         rr_list = []
         mape_list = []
         for tr, va in folds:
-            rr, mape = fold_scores(model, X[tr], Y[tr], X[va], Y[va], t, H)
+            # Fresh copy per fold, so fitted models (up to 500 trees each) are not kept in memory
+            rr, mape = fold_scores(clone(model), X[tr], Y[tr], X[va], Y[va], t, H)
             rr_list.append(rr)
             mape_list.append(mape)
         rr_arr = np.array(rr_list)
         mape_arr = np.array(mape_list)
-        rows.append([name, rr_arr.mean(), rr_arr.std(), mape_arr.mean(), mape_arr.std()])
+        rows.append([name, rr_arr.mean(), rr_arr.std(), mape_arr.mean(), mape_arr.std(), family, settings])
         print(f'{name}: RRMSE {rr_arr.mean():.2f} +- {rr_arr.std():.2f} %, '
               f'MAPE h>1 {mape_arr.mean():.2f} +- {mape_arr.std():.2f} %, {time.time() - t0:.0f} s')
 
         # One child run per candidate, with its full sklearn settings
         with mlflow.start_run(run_name=name, nested=True):
             mlflow.log_param('model', name)
+            mlflow.log_param('family', family)
             log_settings(p)
             mlflow.log_params(flatten(model.get_params(), 'model.'))
             mlflow.log_metrics({'cv_rrmse_mean_pct': rr_arr.mean(), 'cv_rrmse_std_pct': rr_arr.std(),
@@ -101,12 +111,21 @@ def main():
                                 'cv_mape_h_gt1_std_pct': mape_arr.std(),
                                 'seconds': time.time() - t0})
 
-    best = None
+    # Best candidate of each family by mean CV RRMSE
+    best = {}
     for r in rows:
-        if r[0].startswith('MLP') and (best is None or r[1] < best[1]):
-            best = r
-    print(f'Best MLP by mean RRMSE: {best[0]} ({best[1]:.2f} %). '
-          f'Set train.tuned_layers in params.yaml to match if it changes.')
+        if r[5] not in best or r[1] < best[r[5]][1]:
+            best[r[5]] = r
+    print('=== Best per family (mean CV RRMSE) ===')
+    for family in ['MLP', 'DT', 'RF']:
+        print(f'{family}: {best[family][0]} ({best[family][1]:.2f} +- {best[family][2]:.2f} %)')
+    print('Copy into params.yaml if they changed (train.tuned_layers for the MLP):')
+    for family in ['DT', 'RF']:
+        print(f'  {family.lower()}:')
+        for k, v in best[family][6].items():
+            if v is None:
+                v = 'null'
+            print(f'    {k}: {v}')
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, 'w') as f:
@@ -116,7 +135,9 @@ def main():
     print(f'Saved {args.out}')
 
     mlflow.log_artifact(args.out)
-    mlflow.set_tag('best_mlp', best[0])
+    mlflow.set_tag('best_mlp', best['MLP'][0])
+    mlflow.set_tag('best_dt', best['DT'][0])
+    mlflow.set_tag('best_rf', best['RF'][0])
     mlflow.end_run()
     print(f'Logged MLflow run {parent.info.run_id} in experiment {EXPERIMENT}')
 

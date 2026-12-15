@@ -29,10 +29,23 @@ split:
 cv:
   folds: 5
   mlp_sizes: [[32], [64], [64, 64], [128, 128]]
+  dt_grid:                          # every combination is cross-validated (30)
+    max_depth: [null, 5, 10, 15, 20, 30]
+    min_samples_leaf: [1, 2, 4, 8, 16]
+  rf_grid:                          # 48 combinations
+    n_estimators: [100, 200, 500]
+    max_depth: [null, 10, 20, 30]
+    max_features: [1.0, 0.5, 0.33, sqrt]
 
 train:
   mlp_solver: lbfgs
   mlp_max_iter: 20000
   paper_layers: [32]
   tuned_layers: [64, 64]            # best mean RRMSE in cross-validation
-  rf_trees: 200
+  dt:                               # best mean RRMSE in cross-validation (was defaults: null, 1)
+    max_depth: 10
+    min_samples_leaf: 8
+  rf:                               # best mean RRMSE in cross-validation (was 200, null, 1.0)
+    n_estimators: 500
+    max_depth: 20
+    max_features: 0.5
