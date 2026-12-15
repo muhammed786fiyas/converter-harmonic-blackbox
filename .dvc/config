@@ -1,0 +1,5 @@
+[core]
+    analytics = false
+    remote = localstore
+['remote "localstore"']
+    url = E:\PROJECTS\MAIN PROJECTS\MTP\CODEBASE\DVC_STORAGE
