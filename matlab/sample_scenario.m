@@ -48,14 +48,24 @@ G_MAX = 1 / RL_MIN;
 if strcmp(cfg.load_sampling, 'fixed')
     % One operating point for all scenarios (Zanoun et al.: 1.5 kW)
     G = 1 / cfg.R_L_fixed;
-elseif strcmp(cfg.load_sampling, 'uniform_G')
-    % Uniform in conductance 1/RL, i.e. uniform load power
+elseif strcmp(cfg.load_sampling, 'uniform_P')
+    % Uniform in nominal power P = Vdc^2 / RL, i.e. uniform in conductance 1/RL
     G = G_MIN + rand * (G_MAX - G_MIN);
 elseif strcmp(cfg.load_sampling, 'light_heavy')
-    % A fraction light_fraction of scenarios below light_max_kW, the rest above.
+    % A fraction light_fraction of scenarios below light_max_kW, the rest above,
+    % uniform in power on each side. light_max_kW is one value for all L_up
+    % levels or one per level, in the order of L_up_uH (e.g. the pulsed /
+    % continuous conduction boundary from find_ccm_boundary.m).
     % DC power is about Vdc^2 * G with Vdc = 3*sqrt(3)/pi * V1_PEAK (about 559 V).
     vdc = 3 * sqrt(3) / pi * V1_PEAK;
-    G_LIGHT = cfg.light_max_kW * 1000 / vdc ^ 2;
+    light_kw = cfg.light_max_kW;
+    if numel(light_kw) > 1
+        light_kw = light_kw(abs(cfg.L_up_uH * 1e-6 - L_up) < 1e-12);
+        if numel(light_kw) ~= 1
+            error('sample_scenario:badLight', 'light_max_kW needs one value per L_up level');
+        end
+    end
+    G_LIGHT = light_kw * 1000 / vdc ^ 2;
     if rand < cfg.light_fraction
         G = G_MIN + rand * (G_LIGHT - G_MIN);
     else

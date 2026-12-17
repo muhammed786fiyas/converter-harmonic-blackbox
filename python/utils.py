@@ -3,6 +3,7 @@ import numpy as np
 import yaml
 
 F0 = 50.0
+VDC_NOM = 559.0     # V, ideal bridge DC voltage 3*sqrt(3)/pi * 338 V, for the nominal load power
 PARAMS_FILE = '../params.yaml'
 
 
@@ -61,13 +62,14 @@ def power_pq(V, I):
 
 def build_xy(d, extra_inputs):
     # Inputs: Re/Im of phase-R PoC voltage phasors, then the extra inputs in the given order:
-    # G = load conductance 1/RL (power and current scale with it), L_up = upstream L (uH),
-    # P, Q = active and reactive power at the PoC.
+    # P_nom = nominal load power Vdc^2 / RL (kW), the operating point a grid study knows;
+    # G = load conductance 1/RL (same information as P_nom), L_up = upstream L (uH),
+    # P, Q = active and reactive power at the PoC (computed from the current).
     # Targets: Re/Im of phase-R current phasors.
     V = d['V'][:, 0, :]
     I = d['I'][:, 0, :]
     P, Q = power_pq(V, I)
-    columns = {'G': 1 / d['R_L'], 'L_up': d['L_up'] * 1e6, 'P': P, 'Q': Q}
+    columns = {'P_nom': VDC_NOM ** 2 / d['R_L'] / 1000, 'G': 1 / d['R_L'], 'L_up': d['L_up'] * 1e6, 'P': P, 'Q': Q}
     cols = [V.real, V.imag]
     for name in extra_inputs:
         if name not in columns:

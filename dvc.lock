@@ -31,10 +31,13 @@ stages:
           voltage_limits: iec
           R_L_min: 36.75
           R_L_max: 720
-          load_sampling: uniform_G
+          load_sampling: light_heavy
           R_L_fixed: 208.3
-          light_fraction: 0.5
-          light_max_kW: 2
+          light_fraction: 0.7
+          light_max_kW:
+          - 4.62
+          - 3.72
+          - 2.96
           batch_size: 100
         sim:
           stop_time: 0.3
@@ -46,15 +49,15 @@ stages:
     outs:
     - path: ../data/config.json
       hash: md5
-      md5: c5c4f5890003e4cdbdf06834aad5e4b8
-      size: 634
+      md5: b20fa93cbe679b5323c772e62ccccf48
+      size: 681
   generate:
     cmd: matlab -batch "generate_dataset('../data/config.json')"
     deps:
     - path: ../data/config.json
       hash: md5
-      md5: c5c4f5890003e4cdbdf06834aad5e4b8
-      size: 634
+      md5: b20fa93cbe679b5323c772e62ccccf48
+      size: 681
     - path: generate_dataset.m
       hash: md5
       md5: 2ebeb3cf7aa831cf6600292de691c8cb
@@ -69,21 +72,21 @@ stages:
       size: 2308
     - path: sample_scenario.m
       hash: md5
-      md5: fc3b08a1f0b98d6336dc0cdf5d51c60b
-      size: 2674
+      md5: 37f0fa30244d46ffb6206889b65fdd57
+      size: 3186
     outs:
     - path: ../data/raw
       hash: md5
-      md5: 4fb062317d39b6b83924f20f1392b4ec.dir
-      size: 253933779
+      md5: 9d0cab1cfebe6a0eae11fdc45fdb3f89.dir
+      size: 254314685
       nfiles: 30
   build_dataset:
     cmd: python 1-build_dataset.py
     deps:
     - path: ../data/raw
       hash: md5
-      md5: 4fb062317d39b6b83924f20f1392b4ec.dir
-      size: 253933779
+      md5: 9d0cab1cfebe6a0eae11fdc45fdb3f89.dir
+      size: 254314685
       nfiles: 30
     - path: 1-build_dataset.py
       hash: md5
@@ -91,8 +94,8 @@ stages:
       size: 3832
     - path: utils.py
       hash: md5
-      md5: 0b445a7597b590dc5b876d30757e5931
-      size: 2857
+      md5: b5adee13c6a8844ab7fc6e7863898a8a
+      size: 3110
     params:
       ../params.yaml:
         data.harmonics:
@@ -108,14 +111,14 @@ stages:
     outs:
     - path: ../data/processed/dataset.npz
       hash: md5
-      md5: ffd639286eaa8610d75057c1aa94ec09
+      md5: 2ff364e315fe352fcd380dafda27119c
       size: 147161004
   cross_validate:
     cmd: python 2-cross_validate.py
     deps:
     - path: ../data/processed/dataset.npz
       hash: md5
-      md5: ffd639286eaa8610d75057c1aa94ec09
+      md5: 2ff364e315fe352fcd380dafda27119c
       size: 147161004
     - path: 2-cross_validate.py
       hash: md5
@@ -123,12 +126,12 @@ stages:
       size: 6580
     - path: tracking.py
       hash: md5
-      md5: a901a0d6570b131889f1dc8e9ff6ee8e
-      size: 1241
+      md5: 67573761100fc475422d80c8ba55a386
+      size: 1247
     - path: utils.py
       hash: md5
-      md5: 0b445a7597b590dc5b876d30757e5931
-      size: 2857
+      md5: b5adee13c6a8844ab7fc6e7863898a8a
+      size: 3110
     params:
       ../params.yaml:
         cv:
@@ -171,7 +174,7 @@ stages:
             - sqrt
         features:
           extra_inputs:
-          - G
+          - P_nom
           - L_up
         split:
           test_size: 0.2
@@ -182,14 +185,14 @@ stages:
     outs:
     - path: ../results/tables/cv_results.csv
       hash: md5
-      md5: f4928ed95be7e0f0dbe7dc486b20c9dd
+      md5: 8d0f73b9d7864af25584d8f724f1b5c1
       size: 3524
   train:
     cmd: python 3-train_models.py
     deps:
     - path: ../data/processed/dataset.npz
       hash: md5
-      md5: ffd639286eaa8610d75057c1aa94ec09
+      md5: 2ff364e315fe352fcd380dafda27119c
       size: 147161004
     - path: 3-train_models.py
       hash: md5
@@ -197,13 +200,13 @@ stages:
       size: 3755
     - path: utils.py
       hash: md5
-      md5: 0b445a7597b590dc5b876d30757e5931
-      size: 2857
+      md5: b5adee13c6a8844ab7fc6e7863898a8a
+      size: 3110
     params:
       ../params.yaml:
         features:
           extra_inputs:
-          - G
+          - P_nom
           - L_up
         split:
           test_size: 0.2
@@ -227,20 +230,20 @@ stages:
     outs:
     - path: ../results/models
       hash: md5
-      md5: ec910d0c79e50fc0931aa923a19e94fb.dir
-      size: 316187499
+      md5: 0e2451204868565cdb03a07db415a6ed.dir
+      size: 316060203
       nfiles: 6
   evaluate:
     cmd: python 4-evaluate.py
     deps:
     - path: ../data/processed/dataset.npz
       hash: md5
-      md5: ffd639286eaa8610d75057c1aa94ec09
+      md5: 2ff364e315fe352fcd380dafda27119c
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: ec910d0c79e50fc0931aa923a19e94fb.dir
-      size: 316187499
+      md5: 0e2451204868565cdb03a07db415a6ed.dir
+      size: 316060203
       nfiles: 6
     - path: 4-evaluate.py
       hash: md5
@@ -248,36 +251,36 @@ stages:
       size: 5913
     - path: tracking.py
       hash: md5
-      md5: a901a0d6570b131889f1dc8e9ff6ee8e
-      size: 1241
+      md5: 67573761100fc475422d80c8ba55a386
+      size: 1247
     - path: utils.py
       hash: md5
-      md5: 0b445a7597b590dc5b876d30757e5931
-      size: 2857
+      md5: b5adee13c6a8844ab7fc6e7863898a8a
+      size: 3110
     outs:
     - path: ../results/metrics.json
       hash: md5
-      md5: cac104dffb9c67151f74e3b3fdfcf3b9
+      md5: bfb248e87ea340966b2cd3f70485b092
       size: 776
     - path: ../results/tables/metrics_per_harmonic.csv
       hash: md5
-      md5: 06805d131cb2ef8a52f8bdea03cf7daf
-      size: 1321
+      md5: 6c23912f49f7646a0020ac9b7cb80782
+      size: 1314
     - path: ../results/tables/metrics_summary.csv
       hash: md5
-      md5: 457e4623921f9b104b71e76a08e8eb95
-      size: 394
+      md5: c47f669df3a65a2e56d7facf40878f8b
+      size: 396
   plots:
     cmd: python 5-make_plots.py
     deps:
     - path: ../data/processed/dataset.npz
       hash: md5
-      md5: ffd639286eaa8610d75057c1aa94ec09
+      md5: 2ff364e315fe352fcd380dafda27119c
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: ec910d0c79e50fc0931aa923a19e94fb.dir
-      size: 316187499
+      md5: 0e2451204868565cdb03a07db415a6ed.dir
+      size: 316060203
       nfiles: 6
     - path: 5-make_plots.py
       hash: md5
@@ -285,8 +288,8 @@ stages:
       size: 9433
     - path: utils.py
       hash: md5
-      md5: 0b445a7597b590dc5b876d30757e5931
-      size: 2857
+      md5: b5adee13c6a8844ab7fc6e7863898a8a
+      size: 3110
     params:
       ../params.yaml:
         train.tuned_layers:
@@ -295,20 +298,20 @@ stages:
     outs:
     - path: ../results/figures
       hash: md5
-      md5: 35bba368eb6ce26f422b2e09fdb2c8af.dir
-      size: 695885
+      md5: 8bf4697b0743bc9b91e4ca2ce08e01ad.dir
+      size: 698137
       nfiles: 5
   current_table:
     cmd: python 6-make_current_table.py
     deps:
     - path: ../data/processed/dataset.npz
       hash: md5
-      md5: ffd639286eaa8610d75057c1aa94ec09
+      md5: 2ff364e315fe352fcd380dafda27119c
       size: 147161004
     - path: ../results/models
       hash: md5
-      md5: ec910d0c79e50fc0931aa923a19e94fb.dir
-      size: 316187499
+      md5: 0e2451204868565cdb03a07db415a6ed.dir
+      size: 316060203
       nfiles: 6
     - path: 6-make_current_table.py
       hash: md5
@@ -316,8 +319,8 @@ stages:
       size: 3461
     - path: utils.py
       hash: md5
-      md5: 0b445a7597b590dc5b876d30757e5931
-      size: 2857
+      md5: b5adee13c6a8844ab7fc6e7863898a8a
+      size: 3110
     params:
       ../params.yaml:
         train.tuned_layers:
@@ -326,6 +329,6 @@ stages:
     outs:
     - path: ../results/current_table
       hash: md5
-      md5: d2965b93e6bc3cb5de8ac8e05b88cef6.dir
-      size: 11476
+      md5: dbf640a72e1593ce60982091bbc1d7ce.dir
+      size: 11292
       nfiles: 2
