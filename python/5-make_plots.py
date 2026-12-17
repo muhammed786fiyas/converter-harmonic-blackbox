@@ -170,7 +170,7 @@ def plot_overlay(d, test_idx, I_true, I_pred, model, P1, H, out_file):
 
     fig, ax = plt.subplots(figsize=(9, 4))
     ax.plot(1e3 * t, measured, color='#b5b4ad', linewidth=3, label='simulated i_r')
-    ax.plot(1e3 * t, true9, color=TRUE_COLOR, linewidth=1.2, label='true, 9 orders (IDFT)')
+    ax.plot(1e3 * t, true9, color=TRUE_COLOR, linewidth=1.2, label=f'true, {len(H)} orders (IDFT)')
     ax.plot(1e3 * t, pred9, '--', color=color_of(model), linewidth=1.5, label=f'{label_of(model)} prediction (IDFT)')
     ax.set_xlabel('t (ms)')
     ax.set_ylabel('i_r (A)')

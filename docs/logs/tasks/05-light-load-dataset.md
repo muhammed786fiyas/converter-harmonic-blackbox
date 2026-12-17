@@ -41,6 +41,16 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
   - Full-depth DT memorises the training data (train 0 %); min_samples_leaf 16 shrinks the gap. RF trains to about 10 % but validates at 26 %.
 - 2026-12-17: ran `cross_evaluate.py` on the user's machine (v1-midterm files in ../v1_midterm): same numbers as the test run; saved `results/tables/cross_eval.csv`.
 - 2026-12-17: `cross_evaluate.py` also logs to MLflow, experiment `cross-evaluation`: parent run `cross-<a_name>-vs-<b_name>` (params: both datasets, model dirs, inputs, split) and one child run per model / training set / test set (e.g. `MLP_2x64-light_heavy-on-uniform`) with overall, median and per-band RRMSE and band counts; CSV as artifact. Tested with a scratch MLflow store (1 parent + 8 children).
+- 2026-12-17: committed (92ae1eb).
+- 2026-12-17: step 2 setup: `data.harmonics` = 6k +- 1 up to 49 (17 orders, 34 outputs, 36 inputs), everything else as step 1 (IEC limits, light_heavy 70/30, [P_nom, L_up]). Checked the Simulink model: each phase source is one vectorised Sine Wave block (Amplitude V_amp, Frequency W_h, Phase PH_*) plus a Sum of elements, so any number of orders works (the 9 values in the model file are only defaults, overridden by `run_scenario.m`). Only hard-coded order count in Python was the overlay plot legend ("true, 9 orders"), now `len(H)`.
+- 2026-12-17: tagged step 1 `stage3-light-h25`. Step 2 run (experiment `truer-more`, h <= 49, 17 orders): simulation 18 min (0.35 s per scenario), 0 failed; PoC THDv mean 5.28 %, max 8.87 %; truncation floor 4.32 -> 1.86 %.
+  - CV RRMSE (vs 17-order reconstruction): LR 28.66, MLP_32 12.91, MLP_64 11.09, MLP_64x64 6.52 (train 3.59), MLP_128x128 9.55 (train 2.06) %. ConvergenceWarnings: lbfgs hit max_iter 20000 in several folds of MLP_32, MLP_64, MLP_64x64 and in the final MLP_2x64 fit.
+  - Test: MLP_2x64 RRMSE 5.01 %, RRMSE vs simulated waveform 5.56 % (step 1: 5.24 %), MAPE h>1 17.89 %, phase 11.64 deg; MLP 1x32 11.35 % (vs simulated 11.63 %).
+  - Per order h <= 25, MLP_2x64 step 1 -> step 2: MAPE h1 1.08 -> 2.59, h5 1.78 -> 3.18, h7 2.21 -> 4.89, h13 4.35 -> 7.81, h25 8.90 -> 16.40 %; phase errors also about doubled. Higher orders MAPE 17-38 % (h29-h49).
+  - So more harmonics did not pay off yet: the truncation floor dropped, but the model error on every order <= 25 roughly doubled, and the error vs the simulated waveform got slightly worse (5.24 -> 5.56 %). Likely causes: (1) MLPs not converged (max_iter 20000 reached; 34 outputs instead of 18); (2) data-limited: 36 inputs, 34 outputs, still 2400 training scenarios, and 128x128 overfits strongly (9.55 vs 2.06 %); (3) one network shares its capacity and its loss equally over 34 standardised outputs, so the small, hard high orders take half the effort. I1 getting worse (1.08 -> 2.59 %) points to (1) and (3) rather than to harder physics.
+  - Not committed yet; diagnosis first.
+- 2026-12-17: decided (with the user): all 17 current orders are needed for the reconstruction, so no model limited to h <= 25. Order: (1) make every MLP converge, (2) learning curve and more data if it helps, (3) with more data, re-check model size (e.g. 128x128).
+- 2026-12-17: new `python/convergence_check.py` (standalone diagnostic): fits MLPs on 80 % of the training set and validates on 20 % (test set untouched), continuing in chunks (default 10 000 iterations, warm_start) up to a cap (default 200 000); stops early when lbfgs converges by itself; writes `results/tables/convergence_check.csv` and MLflow experiment `convergence-check` (val/train RRMSE against iterations). Tested in the workspace (n_iter_ counts per chunk, so an early chunk end means converged). Note: each chunk restarts the lbfgs curvature memory.
 
 ## Key decisions
 - 2026-12-15: Prof. Krishna Vasudevan: find the R_L where the phase current just touches zero between the two humps; more scenarios above that R_L (light load), fewer below.
@@ -62,8 +72,7 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
 - EN 50160 limits are defined only up to h = 25: Stage 3 (h <= 49) must use `voltage_limits: iec`.
 
 ## Pending
-- Commit the cross-evaluation and the train/validation CV.
-- Step 2: h <= 49 dataset (separate simulation, IEC limits).
+- Run `convergence_check.py` on the step 2 dataset; set `train.mlp_max_iter` / `mlp_max_fun` from the curve; re-run the pipeline. Then learning curve; then more data and a model-size re-check.
 - Step 2: h <= 49 dataset (separate simulation, IEC limits); compare as in the plan.
 - Step 3: learning curve on the final setup; step 4: scale up if worthwhile.
 

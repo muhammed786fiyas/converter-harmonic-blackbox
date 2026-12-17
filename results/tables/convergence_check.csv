@@ -1,0 +1,5 @@
+model,iterations,val_rrmse_pct,train_rrmse_pct,seconds,converged
+MLP_32,10000,11.805,11.617,12.6,0
+MLP_32,18535,11.684,11.468,23.4,1
+MLP_64x64,10000,6.337,3.930,37.1,0
+MLP_64x64,16914,6.309,3.685,63.9,1
