@@ -39,6 +39,7 @@ Version the data, models and pipeline with DVC so dataset variants (load samplin
 - MATLAB IEC 61000-2-2 limit formula 2.27(17/h) - 0.27 is valid up to h = 49.
 - 2026-12-15: an old `trial.mat` (3-scenario MATLAB check) had been committed inside `data/raw` (31 files). A new trial overwrites it and deleting it changes the `data/raw` hash, so build_dataset re-runs (dataset unchanged, Python ignores trial.mat). `data/raw` now has the 30 batch files only. Delete trial.mat after every MATLAB check.
 - 2026-12-15: `dvc exp run -S key=value` rewrites the whole params.yaml in block style (lists one item per line, null as empty `- `); values stay the same but the file becomes hard to read. Edit params.yaml by hand and run plain `dvc exp run` instead. DVC compares values, so restoring the original layout keeps `dvc status` clean.
+- 2026-12-17: WinError 32 (file in use) when DVC caches a freshly written large output: the file is complete; retry with `dvc commit -f <stage>` (no rebuild). Seen with the 450 MB dataset.npz; likely Windows Defender or the VS Code DVC extension. A `dvc dag --md` process from base Anaconda is the VS Code extension; `mlflow ui` runs as mlflow.exe + uvicorn + 4 workers.
 
 ## Pending
 - Update README with the pipeline commands (dvc repro, dvc exp run -S, dvc metrics diff).

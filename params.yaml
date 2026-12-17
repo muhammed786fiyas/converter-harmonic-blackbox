@@ -2,7 +2,7 @@
 
 data:
   seed: 42
-  n_per_level: 1000                 # scenarios per upstream inductance
+  n_per_level: 3000                 # scenarios per upstream inductance (9000 total; learning curve still falling at 3000)
   L_up_uH: [100, 400, 800]
   harmonics: [1, 5, 7, 11, 13, 17, 19, 23, 25, 29, 31, 35, 37, 41, 43, 47, 49]   # 6k +- 1 up to 49 (IEC limits needed above 25)
   v1_peak: 338                      # fundamental phase peak (V), 414 V rms line-to-line
@@ -33,7 +33,7 @@ split:
 
 cv:
   folds: 5
-  mlp_sizes: [[32], [64], [64, 64], [128, 128]]
+  mlp_sizes: [[32], [64, 64], [128, 128, 128], [256, 256]]   # from the 9000-scenario learning curve
   dt_grid:                          # every combination is cross-validated (30)
     max_depth: [null, 5, 10, 15, 20, 30]
     min_samples_leaf: [1, 2, 4, 8, 16]
@@ -44,10 +44,10 @@ cv:
 
 train:
   mlp_solver: lbfgs
-  mlp_max_iter: 20000
-  mlp_max_fun: 50000                # lbfgs loss/gradient evaluations; sklearn default 15000 stopped MLP 1x32 early
+  mlp_max_iter: 100000              # lbfgs stops by itself when converged; this only caps runaway fits
+  mlp_max_fun: 200000               # lbfgs loss/gradient evaluations, about 2x max_iter (sklearn default 15000 stopped MLP 1x32 early)
   paper_layers: [32]
-  tuned_layers: [64, 64]            # best mean RRMSE in cross-validation
+  tuned_layers: [128, 128, 128]     # best in the 9000-scenario learning curve; confirm with cross-validation
   dt:                               # best mean RRMSE in cross-validation (was defaults: null, 1)
     max_depth: 10
     min_samples_leaf: 8

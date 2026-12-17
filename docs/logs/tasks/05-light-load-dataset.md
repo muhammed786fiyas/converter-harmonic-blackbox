@@ -60,6 +60,22 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
   - Conclusion: more data will help; generate more scenarios and re-check model size (include 128x128 and a larger net in CV).
 - 2026-12-17: plan agreed: (1) 9000 scenarios (n_per_level 3000), generated with `dvc repro build_dataset` (stops before CV); (2) learning curve on the 9000 with 64x64, 128x128, 256x256 (wider) and 64x64x64, 128x128x128 (deeper), fit sizes up to 80 % of the 7200 training scenarios; (3) choose by lowest validation error at the largest size, the slope (still falling = gains from more data) and the train/validation gap; (4) if the best curve is still steep, go to about 18 000 and repeat; (5) put the 2-3 best sizes in `cv.mlp_sizes`, run `dvc exp run`, compare with steps 1 and 2 on error vs simulated waveform, per-order h <= 25 and per load band.
 - 2026-12-17: params: n_per_level 3000, mlp_max_iter 100 000, mlp_max_fun 200 000 (lbfgs stops by itself when converged, so a high cap only limits runaway fits; most fits so far needed <= 20 600 iterations).
+- 2026-12-17: generated 9000 scenarios with `dvc repro build_dataset`: 90 batches, 33.5 min (0.20-0.34 s per scenario), 0 failed; phase symmetry max 0.43 % of I1; PoC THDv mean 5.25 %, max 9.41 %; I1 0.91-17.01 A. DVC then failed to cache `dataset.npz` with WinError 32 (file in use, briefly: no Python process held it; likely Windows Defender or the VS Code DVC extension, which runs `dvc dag` in the background); fixed with `dvc commit -f build_dataset`.
+- 2026-12-17: learning curve on the 9000 scenarios (1440 fixed validation, fit 1440/2880/4320/5760, max_iter 100 000; all converged, max 24 138 iterations), val / train RRMSE %:
+  - 64x64: 7.88/3.64, 4.72/3.40, 4.22/3.51, 3.90/3.41 (saturating, capacity-limited)
+  - 128x128: 18.54/2.10, 5.19/1.95, 3.60/1.96, 3.00/1.97
+  - 256x256: 19.33/0.68, 8.79/1.12, 4.33/1.23, 3.40/1.22 (still steep, -21 % in the last step, large gap: data-hungry)
+  - 64x64x64: 9.36/3.01, 4.11/2.48, 3.18/2.41, 3.16/2.55 (flat in the last step, saturated)
+  - 128x128x128: 17.28/0.66, 4.99/1.40, 3.04/1.36, 2.51/1.38 (best; still -17 % in the last step)
+  - Depth beats width at this data size: 128x128x128 (about 42 k weights) beats 256x256 (about 84 k). The small nets (64x64, 64x64x64) are capacity-limited; the large ones are still data-limited. Fit times at 5760: 64x64 326 s, 128x128 403 s, 256x256 786 s, 64x64x64 438 s, 128x128x128 613 s.
+  - Data: the best models still improve about 17 % per +33 % data, so more data would still help (rough power-law extrapolation for 128x128x128: about 2.2 % with the full 7200 training scenarios of the 9000 set, approaching its training error of about 1.4 % with about 18 000 scenarios).
+- 2026-12-17: for the full run at 9000: `cv.mlp_sizes` [[32], [64, 64], [128, 128, 128], [256, 256]] (paper baseline, previous choice, learning-curve winner, steepest curve); `train.tuned_layers` pre-set to [128, 128, 128] (model name `MLP_3x128`), to be confirmed by CV (if CV picks another size, change it and only train/evaluate/plots/current_table re-run). Checked: train, CV and plot code handle the 3-layer name. Note: `cross_evaluate.py` defaults to `MLP,MLP_2x64`; pass `--models` for other comparisons.
+- 2026-12-17: full pipeline at 9000 scenarios (experiment `unbid-lich`, h <= 49, light_heavy, [P_nom, L_up]); 7200 train / 1800 test.
+  - CV RRMSE (val / train): LR 28.35/28.14; MLP_32 11.19/10.90; MLP_64x64 3.90/3.26; MLP_128x128x128 2.72/1.37 (best); MLP_256x256 3.47/1.27; best DT dNone_l16 35.17; best RF n500_dNone_f0.5 26.50 %. CV agrees with the learning curve (the pre-set tuned_layers [128, 128, 128] was right). No ConvergenceWarnings. CV times: MLP_32 661 s, 64x64 2077 s, 128x128x128 3171 s, 256x256 2995 s. Tree settings kept (DT d10_l8 35.55, RF n500_d20_f0.5 26.54, within one std of the best).
+  - Test (1800): MLP_3x128 RRMSE 2.23 % (median 1.34), RRMSE vs simulated waveform 3.14 %, MAPE h>1 7.14 %, phase 5.09 deg, I1 MAPE 1.25 %; MLP 1x32 10.44 % (vs simulated 10.74 %); LR 27.45 %; DT 34.73 %; RF 25.92 %. Truncation floor 1.85 %.
+  - By load band (< 1, 1-2, 2-4, > 4 kW): MLP_3x128 [6.74, 2.85, 1.46, 1.25] %; MLP 1x32 [30.39, 13.92, 7.70, 4.91] %.
+  - Error vs simulated waveform: step 1 (h <= 25, 3000, 2x64) 5.24 %, step 2 (h <= 49, 3000, 2x64) 5.56 %, now 3.14 %: more harmonics pay off once there is enough data and capacity.
+  - MAPE per order, step 1 / step 2 / now: h1 1.08/2.59/1.25, h5 1.78/3.18/1.53, h7 2.21/4.89/2.09, h11 2.70/6.14/2.45, h13 4.35/7.81/3.18, h17 7.00/9.31/3.78, h19 6.87/10.37/4.71, h23 8.72/18.07/5.52, h25 8.90/16.40/6.56 %; h29-h49 now 7.1-13.5 % (step 2: 17-38 %). Phase MAE better than step 1 on every order (e.g. h25 6.22 -> 4.65 deg). Only I1 MAPE is slightly worse than step 1 (1.08 -> 1.25 %).
 
 ## Key decisions
 - 2026-12-15: Prof. Krishna Vasudevan: find the R_L where the phase current just touches zero between the two humps; more scenarios above that R_L (light load), fewer below.
@@ -81,7 +97,9 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
 - EN 50160 limits are defined only up to h = 25: Stage 3 (h <= 49) must use `voltage_limits: iec`.
 
 ## Pending
-- Generate 9000 (`dvc repro build_dataset`), learning curve with 5 architectures, then CV sizes and full pipeline.
+- Commit the 9000-scenario run (tag suggestion `stage3-9000-h49`).
+- Pipeline improvements: CV writes `cv_best.json` and train/plots/current_table use `auto` (CV winner trained automatically); split `train` into `train_baselines` (LR, 1x32, DT, RF) and `train_tuned`; `cv.families` to run only the families being tuned; screen sizes with the learning curve and CV only the finalists.
+- Decide on about 18 000 scenarios (128x128x128 val 2.72 % vs train 1.37 %: still a gap).
 - At the next pipeline run: `train.mlp_max_iter` 50 000 and `mlp_max_fun` 100 000 (removes the ConvergenceWarnings; most fits converge at 17-19k).
 - Step 2: h <= 49 dataset (separate simulation, IEC limits); compare as in the plan.
 - Step 3: learning curve on the final setup; step 4: scale up if worthwhile.
