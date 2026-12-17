@@ -12,6 +12,8 @@ Log every cross-validation and test-evaluation run (settings, metrics, result fi
 - 2026-12-15: MLflow installed on Windows; `dvc repro evaluate` logged the baseline test run; UI checked and working.
 - 2026-12-15: `tracking.py` added as a dependency of the cross_validate and evaluate stages; `mlflow` added to requirements.txt; `mlflow.db` and `mlruns/` git-ignored.
 
+- 2026-12-17: `2-cross_validate.py` logs `cv_train_rrmse_mean_pct` / `_std_pct` per candidate (train vs validation); new experiment `cross-evaluation` from `python/cross_evaluate.py` (one child run per model / training set / test set).
+
 ## Key decisions
 - 2026-12-15: MLflow for comparing results, DVC for versioning data and pipeline.
 - 2026-12-15: helpers in a separate `tracking.py`, not in `utils.py`, so adding MLflow does not force every Python stage to re-run.

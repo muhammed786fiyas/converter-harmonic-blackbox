@@ -28,6 +28,19 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
   - Light-load error about halved (< 1 kW 12.5 -> 6.7 %, 1-2 kW 5.9 -> 3.4 %), 2-4 kW unchanged, > 4 kW worse (0.87 -> 1.24 %) with 30 % of the data there. Overall 2.38 vs 2.48 % although the test set now holds many more light-load cases.
   - The two test sets differ (different scenarios and load mix); per-band numbers are the fair comparison for now, a common test set check is pending.
   - Tree settings kept (DT d10_l8 36.44, RF n500_d20_f0.5 26.21 in CV, within one std of this dataset's best).
+- 2026-12-17: committed step 1 (baff570).
+- 2026-12-17: new `python/cross_evaluate.py` (standalone): scores the models of two datasets on both test sets, per load band, each model with its own inputs (v1-midterm [G, L_up], light_heavy [P_nom, L_up]); writes `results/tables/cross_eval.csv`. v1-midterm files fetched with `dvc get . <path> --rev v1-midterm -o ../v1_midterm/...` (outside the repo). Same-dataset rows reproduce `4-evaluate.py` exactly.
+  - MLP_2x64 on the light_heavy test set (bands < 1, 1-2, 2-4, > 4 kW; n = 51, 144, 201, 204): trained on light_heavy 2.38 % [6.70, 3.41, 1.72, 1.24] vs trained on uniform 2.83 % [10.20, 4.24, 1.94, 0.88].
+  - MLP_2x64 on the uniform test set (n = 38, 72, 168, 322): trained on light_heavy 2.17 % [9.79, 4.17, 1.64, 1.11] vs trained on uniform 2.48 % [12.49, 5.92, 1.84, 0.87].
+  - MLP 1x32, same order: light_heavy test 7.01 vs 8.80 %; uniform test 6.03 vs 7.19 %.
+  - The light_heavy model is better on both test sets overall and in every band below 4 kW (light-load error down about 20-35 %); above 4 kW it is slightly worse (about 1.1-1.2 vs 0.9 %). Even on the uniform test set (54 % of scenarios above 4 kW) it wins overall.
+  - Band means differ between the two test sets for the same model (e.g. < 1 kW: 6.70 vs 9.79 %): few scenarios per band (38-51 below 1 kW) and different scenarios; hence the common test set.
+- 2026-12-17: `2-cross_validate.py` now also records the RRMSE on each fold's training part (printed as `(train x %)`, MLflow `cv_train_rrmse_mean_pct` / `_std_pct`, two new columns in `cv_results.csv`), to check overfitting (e.g. MLP 128x128 vs 2x64). Validation numbers unchanged. Tested on a scratch copy.
+- 2026-12-17: ran it (experiment `dosed-whop`, only cross_validate re-ran; validation numbers identical). CV RRMSE validation vs train: LR 28.58 vs 28.28; MLP_32 7.82 vs 7.05; MLP_64 5.51 vs 4.62; MLP_64x64 2.83 vs 1.65; MLP_128x128 3.35 vs 1.01; DT full depth (dNone_l1) 43.00 vs 0.00, DT dNone_l16 36.13 vs 32.13; RF n500_dNone_f0.5 26.19 vs 9.70 %.
+  - 128x128 has the lowest training error but a higher validation error than 2x64 (gap 3.3x vs 1.7x): overfitting confirmed. 1x32 and 1x64 have small gaps but high errors (too small, underfitting); LR has no gap and a high error (underfitting). 2x64 is the best trade-off.
+  - Full-depth DT memorises the training data (train 0 %); min_samples_leaf 16 shrinks the gap. RF trains to about 10 % but validates at 26 %.
+- 2026-12-17: ran `cross_evaluate.py` on the user's machine (v1-midterm files in ../v1_midterm): same numbers as the test run; saved `results/tables/cross_eval.csv`.
+- 2026-12-17: `cross_evaluate.py` also logs to MLflow, experiment `cross-evaluation`: parent run `cross-<a_name>-vs-<b_name>` (params: both datasets, model dirs, inputs, split) and one child run per model / training set / test set (e.g. `MLP_2x64-light_heavy-on-uniform`) with overall, median and per-band RRMSE and band counts; CSV as artifact. Tested with a scratch MLflow store (1 parent + 8 children).
 
 ## Key decisions
 - 2026-12-15: Prof. Krishna Vasudevan: find the R_L where the phase current just touches zero between the two humps; more scenarios above that R_L (light load), fewer below.
@@ -49,7 +62,8 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
 - EN 50160 limits are defined only up to h = 25: Stage 3 (h <= 49) must use `voltage_limits: iec`.
 
 ## Pending
-- Step 1: commit the run; common test set comparison with `v1-midterm` (both models on both test sets, per load band).
+- Commit the cross-evaluation and the train/validation CV.
+- Step 2: h <= 49 dataset (separate simulation, IEC limits).
 - Step 2: h <= 49 dataset (separate simulation, IEC limits); compare as in the plan.
 - Step 3: learning curve on the final setup; step 4: scale up if worthwhile.
 

@@ -41,16 +41,23 @@ def make_candidates(p):
     return models
 
 
+def mean_rrmse(model, sx, sy, X, Y, t, H):
+    pred = to_complex(sy.inverse_transform(model.predict(sx.transform(X))))
+    true = to_complex(Y)
+    return rrmse(phasors_to_time(pred, t, H), phasors_to_time(true, t, H)).mean(), pred, true
+
+
 def fold_scores(model, X_tr, Y_tr, X_va, Y_va, t, H):
-    # Scalers are fitted on the fold's training part only, to avoid leakage
+    # Scalers are fitted on the fold's training part only, to avoid leakage.
+    # The RRMSE on the fold's own training part is kept too: a low training error
+    # with a much higher validation error points to overfitting.
     sx = StandardScaler().fit(X_tr)
     sy = StandardScaler().fit(Y_tr)
     model.fit(sx.transform(X_tr), sy.transform(Y_tr))
-    pred = to_complex(sy.inverse_transform(model.predict(sx.transform(X_va))))
-    true = to_complex(Y_va)
-    rr = rrmse(phasors_to_time(pred, t, H), phasors_to_time(true, t, H)).mean()
+    rr, pred, true = mean_rrmse(model, sx, sy, X_va, Y_va, t, H)
+    rr_train = mean_rrmse(model, sx, sy, X_tr, Y_tr, t, H)[0]
     mape = 100 * np.mean(np.abs(np.abs(pred[:, 1:]) - np.abs(true[:, 1:])) / np.abs(true[:, 1:]))
-    return rr, mape
+    return rr, mape, rr_train
 
 
 def main():
@@ -89,15 +96,19 @@ def main():
         t0 = time.time()
         rr_list = []
         mape_list = []
+        train_list = []
         for tr, va in folds:
             # Fresh copy per fold, so fitted models (up to 500 trees each) are not kept in memory
-            rr, mape = fold_scores(clone(model), X[tr], Y[tr], X[va], Y[va], t, H)
+            rr, mape, rr_train = fold_scores(clone(model), X[tr], Y[tr], X[va], Y[va], t, H)
             rr_list.append(rr)
             mape_list.append(mape)
+            train_list.append(rr_train)
         rr_arr = np.array(rr_list)
         mape_arr = np.array(mape_list)
-        rows.append([name, rr_arr.mean(), rr_arr.std(), mape_arr.mean(), mape_arr.std(), family, settings])
-        print(f'{name}: RRMSE {rr_arr.mean():.2f} +- {rr_arr.std():.2f} %, '
+        train_arr = np.array(train_list)
+        rows.append([name, rr_arr.mean(), rr_arr.std(), mape_arr.mean(), mape_arr.std(), family, settings,
+                     train_arr.mean(), train_arr.std()])
+        print(f'{name}: RRMSE {rr_arr.mean():.2f} +- {rr_arr.std():.2f} % (train {train_arr.mean():.2f} %), '
               f'MAPE h>1 {mape_arr.mean():.2f} +- {mape_arr.std():.2f} %, {time.time() - t0:.0f} s')
 
         # One child run per candidate, with its full sklearn settings
@@ -109,6 +120,8 @@ def main():
             mlflow.log_metrics({'cv_rrmse_mean_pct': rr_arr.mean(), 'cv_rrmse_std_pct': rr_arr.std(),
                                 'cv_mape_h_gt1_mean_pct': mape_arr.mean(),
                                 'cv_mape_h_gt1_std_pct': mape_arr.std(),
+                                'cv_train_rrmse_mean_pct': train_arr.mean(),
+                                'cv_train_rrmse_std_pct': train_arr.std(),
                                 'seconds': time.time() - t0})
 
     # Best candidate of each family by mean CV RRMSE
@@ -129,9 +142,10 @@ def main():
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, 'w') as f:
-        f.write('model,rrmse_mean_pct,rrmse_std_pct,mape_h_gt1_mean_pct,mape_h_gt1_std_pct\n')
+        f.write('model,rrmse_mean_pct,rrmse_std_pct,mape_h_gt1_mean_pct,mape_h_gt1_std_pct,'
+                'train_rrmse_mean_pct,train_rrmse_std_pct\n')
         for r in rows:
-            f.write(f'{r[0]},{r[1]:.3f},{r[2]:.3f},{r[3]:.3f},{r[4]:.3f}\n')
+            f.write(f'{r[0]},{r[1]:.3f},{r[2]:.3f},{r[3]:.3f},{r[4]:.3f},{r[7]:.3f},{r[8]:.3f}\n')
     print(f'Saved {args.out}')
 
     mlflow.log_artifact(args.out)

@@ -1,0 +1,9 @@
+test_set,trained_on,model,rrmse_mean_pct,rrmse_median_pct,rrmse_0_1kW_pct,rrmse_1_2kW_pct,rrmse_2_4kW_pct,rrmse_4_9kW_pct,n_0_1kW,n_1_2kW,n_2_4kW,n_4_9kW
+light_heavy,light_heavy,MLP,7.008,4.587,20.365,9.813,5.457,3.217,51,144,201,204
+light_heavy,light_heavy,MLP_2x64,2.383,1.431,6.697,3.407,1.716,1.240,51,144,201,204
+light_heavy,uniform,MLP,8.802,5.154,28.576,13.877,6.328,2.714,51,144,201,204
+light_heavy,uniform,MLP_2x64,2.834,1.555,10.201,4.238,1.943,0.880,51,144,201,204
+uniform,light_heavy,MLP,6.029,3.638,26.925,11.105,4.635,3.155,38,72,168,322
+uniform,light_heavy,MLP_2x64,2.174,1.139,9.789,4.170,1.640,1.107,38,72,168,322
+uniform,uniform,MLP,7.188,3.279,38.922,14.419,5.933,2.482,38,72,168,322
+uniform,uniform,MLP_2x64,2.484,1.054,12.494,5.925,1.837,0.871,38,72,168,322
