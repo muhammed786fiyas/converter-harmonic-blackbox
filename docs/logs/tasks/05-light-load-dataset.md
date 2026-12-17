@@ -51,6 +51,15 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
   - Not committed yet; diagnosis first.
 - 2026-12-17: decided (with the user): all 17 current orders are needed for the reconstruction, so no model limited to h <= 25. Order: (1) make every MLP converge, (2) learning curve and more data if it helps, (3) with more data, re-check model size (e.g. 128x128).
 - 2026-12-17: new `python/convergence_check.py` (standalone diagnostic): fits MLPs on 80 % of the training set and validates on 20 % (test set untouched), continuing in chunks (default 10 000 iterations, warm_start) up to a cap (default 200 000); stops early when lbfgs converges by itself; writes `results/tables/convergence_check.csv` and MLflow experiment `convergence-check` (val/train RRMSE against iterations). Tested in the workspace (n_iter_ counts per chunk, so an early chunk end means converged). Note: each chunk restarts the lbfgs curvature memory.
+- 2026-12-17: convergence check on the step 2 data (36 inputs, 34 outputs): MLP_32 converged by itself at 18 535 iterations (val 11.68 %, train 11.47 %); MLP_64x64 at 16 914 (val 6.31 %, train 3.69 %; at 10 000 already 6.34 %). Iterations are not the problem: the validation error is flat after 10 000. 2x64 has a large train/val gap (data-limited, more data should help); 1x32 has no gap but a high error (too small: 32 hidden units for 34 outputs).
+- 2026-12-17: committed step 2 + convergence check (84a6be8).
+- 2026-12-17: new `python/learning_curve.py` (standalone diagnostic): fixed 20 % of the training set for validation (test set untouched), MLPs fitted on 25/50/75/100 % of the other 80 % (480/960/1440/1920), scalers per subset; writes `results/tables/learning_curve.csv` and MLflow experiment `learning-curve` (val/train RRMSE against fit size). Tested in the workspace.
+- 2026-12-17: learning curve on the step 2 data (h <= 49), max_iter 50 000, fit sizes 480/960/1440/1920, val / train RRMSE: MLP_64x64 57.81/3.06, 16.68/4.12, 8.49/3.60, 6.38/3.85 %; MLP_128x128 33.18/0.35, 28.67/0.99, 19.01/2.22, 9.08/2.03 %. All fits converged below 50 000 (largest 20 627, so max_iter 20 000 is too tight at this size).
+  - 2x64 validation still falls steeply (1440 -> 1920: 8.49 -> 6.38 %, about -25 % for +33 % data); its training error stays at about 3.6-3.9 %, which is roughly where 2x64 should level off with much more data.
+  - 128x128 falls even faster (19.01 -> 9.08 %) and has a lower training error (about 2 %), so with enough data it should overtake 2x64.
+  - Conclusion: more data will help; generate more scenarios and re-check model size (include 128x128 and a larger net in CV).
+- 2026-12-17: plan agreed: (1) 9000 scenarios (n_per_level 3000), generated with `dvc repro build_dataset` (stops before CV); (2) learning curve on the 9000 with 64x64, 128x128, 256x256 (wider) and 64x64x64, 128x128x128 (deeper), fit sizes up to 80 % of the 7200 training scenarios; (3) choose by lowest validation error at the largest size, the slope (still falling = gains from more data) and the train/validation gap; (4) if the best curve is still steep, go to about 18 000 and repeat; (5) put the 2-3 best sizes in `cv.mlp_sizes`, run `dvc exp run`, compare with steps 1 and 2 on error vs simulated waveform, per-order h <= 25 and per load band.
+- 2026-12-17: params: n_per_level 3000, mlp_max_iter 100 000, mlp_max_fun 200 000 (lbfgs stops by itself when converged, so a high cap only limits runaway fits; most fits so far needed <= 20 600 iterations).
 
 ## Key decisions
 - 2026-12-15: Prof. Krishna Vasudevan: find the R_L where the phase current just touches zero between the two humps; more scenarios above that R_L (light load), fewer below.
@@ -72,8 +81,10 @@ New dataset with more scenarios in the light-load (discontinuous conduction) reg
 - EN 50160 limits are defined only up to h = 25: Stage 3 (h <= 49) must use `voltage_limits: iec`.
 
 ## Pending
-- Run `convergence_check.py` on the step 2 dataset; set `train.mlp_max_iter` / `mlp_max_fun` from the curve; re-run the pipeline. Then learning curve; then more data and a model-size re-check.
+- Generate 9000 (`dvc repro build_dataset`), learning curve with 5 architectures, then CV sizes and full pipeline.
+- At the next pipeline run: `train.mlp_max_iter` 50 000 and `mlp_max_fun` 100 000 (removes the ConvergenceWarnings; most fits converge at 17-19k).
 - Step 2: h <= 49 dataset (separate simulation, IEC limits); compare as in the plan.
 - Step 3: learning curve on the final setup; step 4: scale up if worthwhile.
 
 ## Ideas / under consideration
+- 2026-12-17: Kaggle/Colab GPU: no gain with sklearn (CPU only; Kaggle CPU slower than the local 16-thread machine; MATLAB cannot run there). Worth it only after porting the MLPs to PyTorch (`torch.optim.LBFGS`), if training at about 18 000 scenarios and large nets becomes the bottleneck.
