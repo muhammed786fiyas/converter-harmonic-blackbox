@@ -18,6 +18,18 @@
     "mape_h_gt1_pct": 7.142,
     "phase_mae_h_gt1_deg": 5.092
   },
+  "MLP_2x64": {
+    "rrmse_mean_pct": 3.606,
+    "rrmse_median_pct": 2.197,
+    "mape_h_gt1_pct": 10.616,
+    "phase_mae_h_gt1_deg": 7.08
+  },
+  "MLP_2x256": {
+    "rrmse_mean_pct": 2.779,
+    "rrmse_median_pct": 1.646,
+    "mape_h_gt1_pct": 10.568,
+    "phase_mae_h_gt1_deg": 7.176
+  },
   "DT": {
     "rrmse_mean_pct": 34.729,
     "rrmse_median_pct": 30.291,

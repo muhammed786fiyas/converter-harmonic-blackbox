@@ -48,6 +48,7 @@ train:
   mlp_max_fun: 200000               # lbfgs loss/gradient evaluations, about 2x max_iter (sklearn default 15000 stopped MLP 1x32 early)
   paper_layers: [32]
   tuned_layers: [128, 128, 128]     # best in the 9000-scenario learning curve; confirm with cross-validation
+  compare_layers: [[64, 64], [256, 256]]   # extra MLPs trained and tested for the size comparison (MLP_2x64, MLP_2x256)
   dt:                               # best mean RRMSE in cross-validation (was defaults: null, 1)
     max_depth: 10
     min_samples_leaf: 8
@@ -55,3 +56,8 @@ train:
     n_estimators: 500
     max_depth: 20
     max_features: 0.5
+
+plots:                              # models shown in each figure; TUNED = train.tuned_layers (DT and RF are still trained and tested)
+  order_models: [LR, MLP, MLP_2x64, TUNED, MLP_2x256]
+  load_models: [MLP, MLP_2x64, TUNED, MLP_2x256]
+  spectrum_models: [MLP, MLP_2x64, TUNED]

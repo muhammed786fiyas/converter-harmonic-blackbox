@@ -1,4 +1,4 @@
-"""Train LR, the paper MLP, the tuned MLP (chosen by 2-cross_validate.py), DT and RF on Vh -> Ih."""
+"""Train LR, the paper MLP, the tuned MLP (chosen by 2-cross_validate.py), the comparison MLPs, DT and RF on Vh -> Ih."""
 import argparse
 import os
 import pickle
@@ -22,19 +22,26 @@ def make_models(p):
     # lbfgs: clearly better than adam on this small dataset (RRMSE 10 % vs 18 % on 400 runs)
     seed = p['split']['seed']
     tr = p['train']
-    return {
+    models = {
         'LR': LinearRegression(),
-        'MLP': MLPRegressor(hidden_layer_sizes=tuple(tr['paper_layers']), activation='tanh',
-                            solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'], max_fun=tr['mlp_max_fun'],
-                            random_state=seed),
-        tuned_name(tr['tuned_layers']): MLPRegressor(hidden_layer_sizes=tuple(tr['tuned_layers']), activation='tanh',
-                                                     solver=tr['mlp_solver'], max_iter=tr['mlp_max_iter'],
-                                                     max_fun=tr['mlp_max_fun'], random_state=seed),
-        'DT': DecisionTreeRegressor(max_depth=tr['dt']['max_depth'], min_samples_leaf=tr['dt']['min_samples_leaf'],
-                                    random_state=seed),
-        'RF': RandomForestRegressor(n_estimators=tr['rf']['n_estimators'], max_depth=tr['rf']['max_depth'],
-                                    max_features=tr['rf']['max_features'], random_state=seed, n_jobs=-1),
+        'MLP': make_mlp(tr['paper_layers'], tr, seed),
+        tuned_name(tr['tuned_layers']): make_mlp(tr['tuned_layers'], tr, seed),
     }
+    # Other MLP sizes, trained the same way, for the size comparison on the test set
+    for layers in tr.get('compare_layers', []):
+        name = tuned_name(layers)
+        if name not in models:
+            models[name] = make_mlp(layers, tr, seed)
+    models['DT'] = DecisionTreeRegressor(max_depth=tr['dt']['max_depth'],
+                                         min_samples_leaf=tr['dt']['min_samples_leaf'], random_state=seed)
+    models['RF'] = RandomForestRegressor(n_estimators=tr['rf']['n_estimators'], max_depth=tr['rf']['max_depth'],
+                                         max_features=tr['rf']['max_features'], random_state=seed, n_jobs=-1)
+    return models
+
+
+def make_mlp(layers, tr, seed):
+    return MLPRegressor(hidden_layer_sizes=tuple(layers), activation='tanh', solver=tr['mlp_solver'],
+                        max_iter=tr['mlp_max_iter'], max_fun=tr['mlp_max_fun'], random_state=seed)
 
 
 def main():

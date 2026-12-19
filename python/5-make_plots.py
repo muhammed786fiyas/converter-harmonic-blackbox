@@ -13,15 +13,21 @@ DATA_FILE = '../data/processed/dataset.npz'
 PRED_FILE = '../results/models/predictions.npz'
 OUT_DIR = '../results/figures'
 OVERLAY_PERIODS = 2
-WAVEFORM_POWERS_W = [600, 7500]          # light and heavy load examples for the waveform figure
-SPECTRUM_MODELS = ['MLP', 'TUNED', 'RF', 'DT']   # 'TUNED' = the tuned MLP from params.yaml
-LOAD_MODELS = ['MLP', 'TUNED']
+# Waveform figure examples, picked by rule so the two regimes are clear:
+# light = 0.4-0.7 kW at 100 uH, the current that is zero for the largest share of the time (narrow pulses);
+# heavy = above 7 kW at 800 uH, the smoothest flat top (cleanest 120-degree blocks)
+LIGHT_RANGE_W = (400, 700)
+LIGHT_L_UH = 100
+HEAVY_MIN_W = 7000
+HEAVY_L_UH = 800
 LOAD_BANDS_KW = [(0, 1), (1, 2), (2, 4), (4, 9)]
 N_PER_PERIOD = 400
 DPI = 200
 
-# Fixed colour per model (validated categorical palette), neutral ink for the truth
-COLORS = {'LR': '#eda100', 'MLP': '#2a78d6', 'DT': '#1baf7a', 'RF': '#eb6834'}
+# Fixed colour per model (validated categorical palette), neutral ink for the truth.
+# Same colours as make_report_figures.py: 2x64 blue, 2x256 green, tuned MLP pink, linear grey.
+COLORS = {'LR': '#b5b4ad', 'MLP': '#eda100', 'MLP_2x64': '#2a78d6', 'MLP_2x256': '#1baf7a',
+          'MLP_2x128': '#eb6834', 'DT': '#3d3d3a', 'RF': '#77766f'}
 LABELS = {'LR': 'Linear', 'MLP': 'MLP 1x32', 'DT': 'DT', 'RF': 'RF'}
 TUNED_COLOR = '#e87ba4'
 PHASE_COLORS = ['#2a78d6', '#eb6834', '#1baf7a']
@@ -35,7 +41,9 @@ def style(ax):
         ax.spines[side].set_visible(False)
 
 
-def color_of(name):
+def color_of(name, tuned=None):
+    if name == tuned:
+        return TUNED_COLOR
     return COLORS.get(name, TUNED_COLOR)
 
 
@@ -58,17 +66,33 @@ def pick_by_power(P1):
     return picks, ['Light', 'Medium', 'Heavy']
 
 
+def pick_waveforms(d, P1, n_keep):
+    # Rows of the light and heavy load examples (see LIGHT_* and HEAVY_* above)
+    L_uH = np.round(d['L_up'] * 1e6)
+    i_r = d['i_time'][:, :n_keep, 0].astype(float)
+    peak = np.abs(i_r).max(axis=1)
+    zero_share = np.mean(np.abs(i_r) < 0.02 * peak[:, None], axis=1)
+    light = np.where((P1 > LIGHT_RANGE_W[0]) & (P1 < LIGHT_RANGE_W[1]) & (L_uH == LIGHT_L_UH))[0]
+    k_light = light[np.argmax(zero_share[light])]
+    heavy = np.where((P1 > HEAVY_MIN_W) & (L_uH == HEAVY_L_UH))[0]
+    # Ripple on the flat top: spread of |i_r| above 60 % of its peak, relative to the peak
+    ripple = [np.std(np.abs(i_r[k])[np.abs(i_r[k]) > 0.6 * peak[k]]) / peak[k] for k in heavy]
+    k_heavy = heavy[int(np.argmin(ripple))]
+    return [k_light, k_heavy]
+
+
 def plot_waveforms(d, out_file):
     P1 = fundamental_power(d, np.arange(len(d['R_L'])))
     t = d['t']
     n_keep = int(round(OVERLAY_PERIODS / (F0 * (t[1] - t[0]))))
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.6), sharex=True)
-    for ax, p_target, label in zip(axes, WAVEFORM_POWERS_W, ['Light load', 'Heavy load']):
-        k = np.argmin(np.abs(P1 - p_target))
+    for ax, k, label in zip(axes, pick_waveforms(d, P1, n_keep), ['Light load', 'Heavy load']):
         for ph in range(3):
             ax.plot(1e3 * t[:n_keep], d['i_time'][k, :n_keep, ph], color=PHASE_COLORS[ph],
                     linewidth=1.6, label=['i_r', 'i_y', 'i_b'][ph])
-        ax.set_title(f'{label}: P1 = {P1[k] / 1e3:.2f} kW, RL = {d["R_L"][k]:.0f} ohm', fontsize=11, loc='left')
+        ax.set_title(f'{label}: P1 = {P1[k] / 1e3:.2f} kW, RL = {d["R_L"][k]:.0f} ohm, '
+                     f'L_up = {1e6 * d["L_up"][k]:.0f} uH', fontsize=11, loc='left')
+        print(f'{label} example: scenario {int(d["scenario_id"][k])}, P1 {P1[k] / 1e3:.2f} kW')
         ax.set_xlabel('t (ms)')
         style(ax)
     axes[0].set_ylabel('current (A)')
@@ -79,7 +103,7 @@ def plot_waveforms(d, out_file):
     plt.close(fig)
 
 
-def plot_spectra(I_true, preds, P1, H, names, out_file):
+def plot_spectra(I_true, preds, P1, H, names, tuned, out_file):
     picks, labels = pick_by_power(P1)
     width = 0.8 / (len(names) + 1)
     x = np.arange(len(H) - 1)
@@ -89,10 +113,10 @@ def plot_spectra(I_true, preds, P1, H, names, out_file):
         ax.bar(x - 0.4 + width / 2, 100 * np.abs(I_true[k, 1:]) / I1, width, color=TRUE_COLOR, label='true')
         for j, name in enumerate(names):
             ax.bar(x - 0.4 + width * (j + 1.5), 100 * np.abs(preds[name][k, 1:]) / I1, width,
-                   color=color_of(name), label=label_of(name))
+                   color=color_of(name, tuned), label=label_of(name))
         ax.set_title(f'{label} load: P1 = {P1[k] / 1e3:.2f} kW', fontsize=14, loc='left')
         ax.set_xticks(x)
-        ax.set_xticklabels([str(h) for h in H[1:]], fontsize=12)
+        ax.set_xticklabels([str(h) for h in H[1:]], fontsize=10)
         ax.tick_params(axis='y', labelsize=12)
         ax.set_xlabel('harmonic order h', fontsize=13)
         style(ax)
@@ -105,42 +129,54 @@ def plot_spectra(I_true, preds, P1, H, names, out_file):
     plt.close(fig)
 
 
-def plot_errors(I_true, preds, names, H, out_file):
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+def plot_errors(I_true, preds, names, H, tuned, out_file):
+    # Orders evenly spaced so the 17 labels do not crowd; legend below both panels
+    x = np.arange(len(H) - 1)
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.3))
     for name in names:
         I_pred = preds[name]
         mape = 100 * np.mean(np.abs(np.abs(I_pred) - np.abs(I_true)) / np.abs(I_true), axis=0)
         phase = np.degrees(np.mean(np.abs(np.angle(I_pred / I_true)), axis=0))
+        width = 1.5
+        layer = 2
+        if name == tuned:
+            width = 2.6
+            layer = 3
         # h = 1 is left out: its error is on a different scale (see metrics_per_harmonic.csv)
-        axes[0].plot(H[1:], mape[1:], '-o', color=color_of(name), linewidth=1.5, markersize=5, label=label_of(name))
-        axes[1].plot(H[1:], phase[1:], '-o', color=color_of(name), linewidth=1.5, markersize=5, label=label_of(name))
+        axes[0].plot(x, mape[1:], '-o', color=color_of(name, tuned), linewidth=width, markersize=4,
+                     label=label_of(name), zorder=layer)
+        axes[1].plot(x, phase[1:], '-o', color=color_of(name, tuned), linewidth=width, markersize=4,
+                     label=label_of(name), zorder=layer)
     axes[0].set_ylabel('MAPE of |I_h| (%)')
     axes[1].set_ylabel('MAE of phase (deg)')
     for ax in axes:
         ax.set_xlabel('harmonic order h')
-        ax.set_xticks(H[1:])
+        ax.set_xticks(x)
+        ax.set_xticklabels([str(h) for h in H[1:]], fontsize=9)
         style(ax)
-    axes[0].legend(fontsize=8, frameon=False)
-    fig.tight_layout()
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc='lower center', ncol=len(names), frameon=False, fontsize=10)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(out_file, dpi=DPI)
     plt.close(fig)
 
 
-def plot_error_by_load(I_true, preds, P1, H, names, out_file):
+def plot_error_by_load(I_true, preds, P1, H, names, tuned, out_file):
     t = np.arange(N_PER_PERIOD) / (N_PER_PERIOD * F0)
     true_wave = phasors_to_time(I_true, t, H)
     P_kw = P1 / 1e3
     in_band = [(P_kw >= lo) & (P_kw < hi) for lo, hi in LOAD_BANDS_KW]
     x = np.arange(len(LOAD_BANDS_KW))
     width = 0.8 / len(names)
-    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    fig, ax = plt.subplots(figsize=(8.5, 3.8))
     for j, name in enumerate(names):
         err = rrmse(phasors_to_time(preds[name], t, H), true_wave)
         vals = [err[m].mean() for m in in_band]
-        bars = ax.bar(x - 0.4 + width * (j + 0.5), vals, width * 0.95, color=color_of(name), label=label_of(name))
+        bars = ax.bar(x - 0.4 + width * (j + 0.5), vals, width * 0.95, color=color_of(name, tuned),
+                      label=label_of(name))
         for b in bars:
-            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.6, f'{b.get_height():.1f}',
-                    ha='center', fontsize=9, color=TRUE_COLOR)
+            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.4, f'{b.get_height():.1f}',
+                    ha='center', fontsize=8, color=TRUE_COLOR)
         print(f'{name} RRMSE by load band (%): {[round(float(v), 2) for v in vals]}')
     tick_labels = []
     for (lo, hi), m in zip(LOAD_BANDS_KW, in_band):
@@ -171,7 +207,7 @@ def plot_overlay(d, test_idx, I_true, I_pred, model, P1, H, out_file):
     fig, ax = plt.subplots(figsize=(9, 4))
     ax.plot(1e3 * t, measured, color='#b5b4ad', linewidth=3, label='simulated i_r')
     ax.plot(1e3 * t, true9, color=TRUE_COLOR, linewidth=1.2, label=f'true, {len(H)} orders (IDFT)')
-    ax.plot(1e3 * t, pred9, '--', color=color_of(model), linewidth=1.5, label=f'{label_of(model)} prediction (IDFT)')
+    ax.plot(1e3 * t, pred9, '--', color=color_of(model, model), linewidth=1.5, label=f'{label_of(model)} prediction (IDFT)')
     ax.set_xlabel('t (ms)')
     ax.set_ylabel('i_r (A)')
     ax.set_title(f'Test scenario {int(d["scenario_id"][row])}, RL = {d["R_L"][row]:.1f} ohm, '
@@ -192,7 +228,8 @@ def main():
     parser.add_argument('--params', default=PARAMS_FILE)
     args = parser.parse_args()
 
-    tuned = tuned_name(load_params(args.params)['train']['tuned_layers'])
+    params = load_params(args.params)
+    tuned = tuned_name(params['train']['tuned_layers'])
     model = args.model
     if model is None:
         model = tuned
@@ -208,12 +245,18 @@ def main():
 
     os.makedirs(args.out_dir, exist_ok=True)
     plot_waveforms(d, os.path.join(args.out_dir, 'waveforms_light_heavy.png'))
-    spectrum_models = [m.replace('TUNED', tuned) for m in SPECTRUM_MODELS]
-    load_models = [m.replace('TUNED', tuned) for m in LOAD_MODELS]
-    plot_spectra(I_true, preds, P1, H, [n for n in spectrum_models if n in preds],
+    # Models per figure from params.yaml (TUNED = the tuned MLP); names without predictions are skipped
+    chosen = {}
+    for key in ['order_models', 'load_models', 'spectrum_models']:
+        wanted = [m.replace('TUNED', tuned) for m in params['plots'][key]]
+        chosen[key] = [n for n in wanted if n in preds]
+        missing = [n for n in wanted if n not in preds]
+        if missing:
+            print(f'{key}: no predictions for {missing}, skipped')
+    plot_spectra(I_true, preds, P1, H, chosen['spectrum_models'], tuned,
                  os.path.join(args.out_dir, 'spectrum_samples.png'))
-    plot_errors(I_true, preds, names, H, os.path.join(args.out_dir, 'error_vs_order.png'))
-    plot_error_by_load(I_true, preds, P1, H, [n for n in load_models if n in preds],
+    plot_errors(I_true, preds, chosen['order_models'], H, tuned, os.path.join(args.out_dir, 'error_vs_order.png'))
+    plot_error_by_load(I_true, preds, P1, H, chosen['load_models'], tuned,
                        os.path.join(args.out_dir, 'rrmse_by_load.png'))
     plot_overlay(d, test_idx, I_true, preds[model], model, P1, H,
                  os.path.join(args.out_dir, f'time_overlay_{model}.png'))

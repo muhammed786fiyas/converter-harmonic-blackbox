@@ -106,6 +106,7 @@ stages:
     params:
       - ../params.yaml:
           - train.tuned_layers
+          - plots
     outs:
       - ../results/figures:
           cache: false
