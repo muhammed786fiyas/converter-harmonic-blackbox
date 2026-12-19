@@ -1,0 +1,3 @@
+max_order,n_orders,model,rrmse_mean_pct,rrmse_median_pct,rrmse_vs_simulated_pct,truncation_floor_pct,iterations,fit_seconds
+25,9,MLP_64x64,3.5,2.419,6.31,4.934,17738,249.8
+25,9,MLP_128x128x128,4.072,3.022,6.626,4.934,17725,818.7
