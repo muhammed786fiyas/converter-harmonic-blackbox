@@ -308,8 +308,8 @@ stages:
       nfiles: 8
     - path: 5-make_plots.py
       hash: md5
-      md5: dc28375e3d2ac6d2a0a84b1b2010e77a
-      size: 11873
+      md5: 822cc4945779286bf805a3a6f4047e8d
+      size: 11608
     - path: utils.py
       hash: md5
       md5: b5adee13c6a8844ab7fc6e7863898a8a
@@ -339,8 +339,8 @@ stages:
     outs:
     - path: ../results/figures
       hash: md5
-      md5: 8a9e967ce8634dd94abc984a1c96076b.dir
-      size: 668052
+      md5: 4ec58c71e2f90d73d798dcc3a022088a.dir
+      size: 711455
       nfiles: 5
   current_table:
     cmd: python 6-make_current_table.py

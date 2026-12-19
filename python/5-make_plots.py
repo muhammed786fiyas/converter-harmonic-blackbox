@@ -13,13 +13,11 @@ DATA_FILE = '../data/processed/dataset.npz'
 PRED_FILE = '../results/models/predictions.npz'
 OUT_DIR = '../results/figures'
 OVERLAY_PERIODS = 2
-# Waveform figure examples, picked by rule so the two regimes are clear:
-# light = 0.4-0.7 kW at 100 uH, the current that is zero for the largest share of the time (narrow pulses);
-# heavy = above 7 kW at 800 uH, the smoothest flat top (cleanest 120-degree blocks)
-LIGHT_RANGE_W = (400, 700)
-LIGHT_L_UH = 100
-HEAVY_MIN_W = 7000
-HEAVY_L_UH = 800
+# Waveform figure examples: the scenarios whose currents look most like the mid-term figure
+# (light 0.65 kW, 534 ohm, 800 uH; heavy 7.39 kW, 42 ohm, 100 uH; shape correlation 0.99 and 0.998).
+# If a scenario id is not in the dataset, the scenario nearest to the fallback power is used.
+WAVEFORM_SCENARIOS = [6446, 7839]
+FALLBACK_POWERS_W = [600, 7500]
 LOAD_BANDS_KW = [(0, 1), (1, 2), (2, 4), (4, 9)]
 N_PER_PERIOD = 400
 DPI = 200
@@ -66,19 +64,18 @@ def pick_by_power(P1):
     return picks, ['Light', 'Medium', 'Heavy']
 
 
-def pick_waveforms(d, P1, n_keep):
-    # Rows of the light and heavy load examples (see LIGHT_* and HEAVY_* above)
-    L_uH = np.round(d['L_up'] * 1e6)
-    i_r = d['i_time'][:, :n_keep, 0].astype(float)
-    peak = np.abs(i_r).max(axis=1)
-    zero_share = np.mean(np.abs(i_r) < 0.02 * peak[:, None], axis=1)
-    light = np.where((P1 > LIGHT_RANGE_W[0]) & (P1 < LIGHT_RANGE_W[1]) & (L_uH == LIGHT_L_UH))[0]
-    k_light = light[np.argmax(zero_share[light])]
-    heavy = np.where((P1 > HEAVY_MIN_W) & (L_uH == HEAVY_L_UH))[0]
-    # Ripple on the flat top: spread of |i_r| above 60 % of its peak, relative to the peak
-    ripple = [np.std(np.abs(i_r[k])[np.abs(i_r[k]) > 0.6 * peak[k]]) / peak[k] for k in heavy]
-    k_heavy = heavy[int(np.argmin(ripple))]
-    return [k_light, k_heavy]
+def pick_waveforms(d, P1):
+    # Rows of the light and heavy load examples (WAVEFORM_SCENARIOS, else nearest to FALLBACK_POWERS_W)
+    ids = d['scenario_id']
+    rows = []
+    for sid, p_w in zip(WAVEFORM_SCENARIOS, FALLBACK_POWERS_W):
+        match = np.where(ids == sid)[0]
+        if len(match) > 0:
+            rows.append(int(match[0]))
+        else:
+            print(f'Scenario {sid} not in the dataset, using the one nearest to {p_w} W')
+            rows.append(int(np.argmin(np.abs(P1 - p_w))))
+    return rows
 
 
 def plot_waveforms(d, out_file):
@@ -86,7 +83,7 @@ def plot_waveforms(d, out_file):
     t = d['t']
     n_keep = int(round(OVERLAY_PERIODS / (F0 * (t[1] - t[0]))))
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.6), sharex=True)
-    for ax, k, label in zip(axes, pick_waveforms(d, P1, n_keep), ['Light load', 'Heavy load']):
+    for ax, k, label in zip(axes, pick_waveforms(d, P1), ['Light load', 'Heavy load']):
         for ph in range(3):
             ax.plot(1e3 * t[:n_keep], d['i_time'][k, :n_keep, ph], color=PHASE_COLORS[ph],
                     linewidth=1.6, label=['i_r', 'i_y', 'i_b'][ph])
