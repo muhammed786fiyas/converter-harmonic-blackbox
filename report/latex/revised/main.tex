@@ -22,6 +22,11 @@
 \usepackage{bookmark}
 
 \definecolor{linkblue}{RGB}{30,80,160}
+% Let figures share pages with text instead of collecting on figure-only pages
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
 \graphicspath{{../../figures/}}
 \sisetup{detect-all}
 
@@ -73,7 +78,7 @@ Indian Institute of Technology Madras\par}
 \vspace{0.8cm}
 {Guides: Prof.\ Raghunathan Rengaswamy and Prof.\ Krishna Vasudevan\par}
 \vspace{0.3cm}
-{\small Mid-term review, revised December 2026\par}
+{\small Mid-term review\par}
 \vspace{0.9cm}
 
 \begin{minipage}{0.94\textwidth}
@@ -414,47 +419,17 @@ the block; they are not inputs.}
 \label{fig:io}
 \end{figure}
 
-\begin{defbox}{Nominal load power $P_\mathrm{nom}$}
-$P_\mathrm{nom} = V_\mathrm{dc}^2 / R_L$, with the ideal DC voltage $V_\mathrm{dc} = 559$~V of
-Equation~\eqref{eq:vdc}. It is the power the load would take at the ideal DC voltage, so it tells
-how heavily the converter is loaded right now. It is not the power \emph{rating} of the device,
-which is a fixed maximum: the same 10~kW drive running at 3~kW has $P_\mathrm{nom} \approx 3$~kW.
-For example, $R_L = \SI{208.3}{\ohm}$ gives $559^2/208.3 \approx 1500$~W, the operating point of
-\citet{zanoun2026ml}. The actual power drawn differs slightly, because the DC voltage drops with
-the grid inductance and changes with the voltage harmonics; in our data the actual fundamental
-power is on average 1.8\% above $P_\mathrm{nom}$.
-\end{defbox}
-
-\paragraph{Why not the active and reactive power?} \citet{zanoun2026ml} give their model the
-active and reactive power $P$ and $Q$ at the PoC. These are computed from the measured voltage
-\emph{and current}, $P + jQ = \tfrac{3}{2}\sum_h V_h I_h^*$ (peak phasors). Together with the
-fundamental voltage, they almost fix the size and phase of the fundamental current, which is one
-of the outputs, so part of the answer is given to the model. In use, a model that needs the current
-to compute its inputs is of little help: if the current can be measured, so can its harmonics.
-$P_\mathrm{nom}$ needs no current. In a planning study the engineer sets it, like the grid
-inductance; in operation it can come from the device's own setpoint (for example the charging
-power of an EV charger) or from the average power read by an energy meter. Since $P_\mathrm{nom}$
-depends only on $R_L$, it carries the same information as the load conductance $1/R_L$ used in the
-mid-term review; after standardisation the two inputs are identical, and we use $P_\mathrm{nom}$
-only because kilowatts are easier to read.
-
-In numbers, the model is a multi-output regression $f:\mathbf{x}\mapsto\mathbf{y}$ with
-\begin{align}
-\mathbf{x} &= \big[\,\mathrm{Re}(V_h),\ \mathrm{Im}(V_h)\ \text{for the 17 orders},\ P_\mathrm{nom},\ L_\mathrm{up}\,\big] && \text{(36 inputs)}, \\
-\mathbf{y} &= \big[\,\mathrm{Re}(I_h),\ \mathrm{Im}(I_h)\ \text{for the 17 orders}\,\big] && \text{(34 targets)},
-\end{align}
-all for phase R and after the phase reference of Section~\ref{sec:phasors}. Three further choices
-are worth explaining.
-\begin{itemize}
-\item \textbf{Real and imaginary parts, not magnitude and phase.} A phase angle jumps from
-359\textdegree\ to 0\textdegree, which a regression model sees as a large error although the two
-angles are almost the same. The real and imaginary parts change smoothly.
-\item \textbf{One model for all orders.} Because of frequency coupling, every current harmonic
-depends on all voltage harmonics, so one model predicts all 34 targets together.
-\item \textbf{Standardised inputs and outputs.} Each input and output is scaled to zero mean and
-unit variance using the training set. Without this, the fundamental current, more than 100 times
-larger than the 49th harmonic, would dominate the loss.
-\end{itemize}
+The nominal load power is $P_\mathrm{nom} = V_\mathrm{dc}^2 / R_L$, with the ideal DC voltage
+$V_\mathrm{dc} = 559$~V of Equation~\eqref{eq:vdc}. It is the power the load would take at that
+voltage, so it tells how heavily the converter is loaded; for example, $R_L = \SI{208.3}{\ohm}$
+gives 1.5~kW, the operating point of \citet{zanoun2026ml}. It is not the power rating of the
+device, and the power actually drawn differs from it only slightly (1.8\% on average). We use it
+instead of the active and reactive power $P$ and $Q$ of \citet{zanoun2026ml}, because these are
+computed from the measured current, the very quantity the model predicts, and would not be
+available without measuring that current. $P_\mathrm{nom}$ needs no current: in a planning study
+the engineer sets it, like the grid inductance, and in operation it can come from the device's
+setpoint or an energy meter. In total the model has 36 inputs and 34 outputs, all scaled to zero
+mean and unit variance on the training set.
 
 \subsection{Scenario Generation}
 \label{sec:scenarios}
@@ -551,15 +526,11 @@ We train four model families with scikit-learn, each as one model that predicts 
 together.
 \begin{itemize}
 \item \textbf{Linear regression (LR)}, as a baseline that can only learn a linear map.
-\item \textbf{Multilayer perceptron (MLP)} with tanh activation. One hidden layer computes
+\item \textbf{Multilayer perceptron (MLP)} with tanh activation, fitted with L-BFGS:
 \begin{equation}
-\mathbf{a} = \tanh(W_1\mathbf{x} + \mathbf{b}_1), \qquad \hat{\mathbf{y}} = W_2\mathbf{a} + \mathbf{b}_2,
+\mathbf{a} = \tanh(W_1\mathbf{x} + \mathbf{b}_1), \qquad \hat{\mathbf{y}} = W_2\mathbf{a} + \mathbf{b}_2.
 \end{equation}
-and further hidden layers repeat the first step. We write the size as layers $\times$ neurons:
-the paper uses one hidden layer of 32 neurons (MLP~1$\times$32); MLP~3$\times$128 has three hidden
-layers of 128. The weights are fitted with L-BFGS, which worked much better than Adam on this
-problem. L-BFGS stops by itself when it has converged; we only cap it at 100,000 iterations and
-200,000 loss evaluations so that no fit stops early (Section~\ref{sec:lessons}).
+We write its size as layers $\times$ neurons, e.g.\ MLP~1$\times$32 (the paper's) and MLP~3$\times$128.
 \item \textbf{Decision tree (DT)}, which splits the input space into boxes and predicts a constant
 in each box. Its depth and minimum leaf size were chosen by a grid search with cross-validation
 (30 combinations; maximum depth 10, at least 8 scenarios per leaf).
@@ -660,8 +631,8 @@ Ours, without $P$, $Q$ ($V_h$, $L_\mathrm{up}$) & 4.7 & 1.7 & 22.8 & 30.0 \\
 
 \begin{enumerate}
 \item \textbf{The pipeline reproduces the paper.} Our MLP 1$\times$32 reaches 2.4\%, against
-about 3\% in the paper. The much larger error of the same network in the mid-term review (7.2\%)
-therefore came from our varying load, not from the circuit or the training.
+about 3\% in the paper. The larger errors of the same network later in this report therefore come
+from our varying load, not from the circuit or the training.
 \item \textbf{A deeper network halves the error.} MLP 2$\times$64, chosen by cross-validation,
 reaches 1.1\% (magnitude error 3.0\% and phase error 1.6\textdegree\ for $h>1$, against 6.6\% and
 3.6\textdegree\ for 1$\times$32).
@@ -682,8 +653,8 @@ From here on we work on the harder problem of Section~\ref{sec:scenarios}: a loa
 Before training any model on the final 9,000 scenarios, we checked that the data are correct.
 \begin{itemize}
 \item \textbf{Steady state.} The RMS current of each cycle is flat from 0.04~s onwards, even for
-the lightest load and the largest $L_\mathrm{up}$ (checked in the mid-term review; the circuit is
-unchanged), so dropping the first 0.1~s is safe.
+the lightest load and the largest $L_\mathrm{up}$ (checked on an earlier set of 3,000 scenarios
+with the same circuit), so dropping the first 0.1~s is safe.
 \item \textbf{Symmetry.} Phase Y rebuilt from phase R by rotating harmonic $h$ by
 $-120h$\textdegree\ differs from the simulated phase Y by at most 0.43\% of the fundamental, which
 confirms that one phase is enough.
@@ -713,11 +684,11 @@ Right: heavy load (7.39~kW), continuous current.}
 \subsection{More Light-Load Data}
 \label{sec:lightload}
 
-In the mid-term review the error was concentrated at light load (12.5\% below 1~kW, against 0.9\%
+With loads drawn evenly in power, the error was concentrated at light load (12.5\% below 1~kW, against 0.9\%
 above 4~kW), and only 6\% of the test scenarios were below 1~kW. We therefore changed the load
 sampling to draw 70\% of the scenarios below the conduction boundary
 (Section~\ref{sec:scenarios}). To see the effect of this one change, we kept everything else as in
-the mid-term review: 3,000 scenarios, harmonics up to the 25th and MLP 2$\times$64. Because the new
+that first run: 3,000 scenarios, harmonics up to the 25th and MLP 2$\times$64. Because the new
 test set holds many more light-load cases, comparing the two test errors directly would be unfair.
 We therefore tested both models on both test sets (Figure~\ref{fig:lightload}).
 
@@ -1006,8 +977,8 @@ harmonics at once.
 \item \textbf{The RRMSE is relative.} At light load the current itself is small (a few amperes
 peak, against about 20~A at heavy load), so the same absolute error is a larger percentage.
 \item \textbf{The light-load error has come down a lot.} Below 1~kW it fell from 12.5\% in the
-mid-term review (MLP 2$\times$64, 9 orders, evenly drawn loads) to 6.7\%, now with 17 orders and
-187 test scenarios in that band instead of 38.
+first run of Section~\ref{sec:lightload} (MLP 2$\times$64, 9 orders, evenly drawn loads) to 6.7\%,
+now with 17 orders and 187 test scenarios in that band instead of 38.
 \end{enumerate}
 
 \subsection{Examples: Spectra and Waveforms}
@@ -1078,35 +1049,6 @@ Over the whole cycle the rebuilt currents match the simulated ones with 2.2\% RR
 comparison is against the raw simulated currents, so it includes both the model error and the
 effect of keeping only 17 orders (for example the small non-zero values where the true current is
 zero). Each row adds up to zero, as it must in a three-wire system.
-
-\subsection{Lessons Learned Along the Way}
-\label{sec:lessons}
-
-Some steps did not work the first time, and each was fixed by a check:
-\begin{itemize}
-\item \textbf{Bigger models need data.} A larger MLP looked like an easy gain but was worse in
-cross-validation twice (2$\times$128 at 2,400 training scenarios, 2$\times$256 at 7,200): the size
-has to be chosen on held-out data, and a learning curve shows whether more data would help.
-\item \textbf{More outputs need more data.} Going from 9 to 17 orders made the model worse at
-3,000 scenarios and clearly better at 9,000 (Sections~\ref{sec:orders3000} and
-\ref{sec:ordercheck}).
-\item \textbf{Let the optimiser finish.} With the default limit of 15,000 loss evaluations, L-BFGS
-stopped the 1$\times$32 network before it had converged, and with 34 outputs the limit of 20,000
-iterations was reached too. Since L-BFGS stops by itself at convergence, high limits cost nothing
-and remove the doubt.
-\item \textbf{Optimiser.} With the Adam optimiser the MLP stopped improving early (on the first
-400 runs, about 18\% RRMSE). L-BFGS reached about 10\% on the same data, and we used it from then on.
-\item \textbf{Inputs that contain the answer.} The paper's $P$ and $Q$ are computed from the
-current the model predicts; we replaced them with $P_\mathrm{nom}$, which is known without
-measuring the current.
-\item \textbf{Phase reference.} Without referencing every phasor to the fundamental voltage, the
-same physical case gives different phasors depending on where the window starts, and the models
-cannot learn a clean map.
-\item \textbf{Fair comparisons.} A model trained on more light-load cases is tested on more
-light-load cases; comparing the two test errors directly would favour the old model. Testing both
-models on both test sets (Section~\ref{sec:lightload}) and comparing different order sets only
-against the simulated current (Section~\ref{sec:ordercheck}) kept the comparisons fair.
-\end{itemize}
 
 % =====================================================================
 \section{Conclusion, Limitations and Next Steps}
